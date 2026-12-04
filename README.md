@@ -17,13 +17,24 @@ upstream contribution to [NVIDIA/earth2studio](https://github.com/NVIDIA/earth2s
 ## Layout
 
 ```
-src/nyc_flash_flood_case_study/   # Python package
+src/nyc_flash_flood_case_study/   # Earth2 / Ida case-study package
+src/export/                       # SFINCS → Zarr + COG export
+src/validation/                   # CPU vs GPU SFINCS diagnostics
+src/impact/                       # NYC susceptibility scoring
+configs/nyc_scenarios.yaml        # Compound flood scenario matrix
 scripts/                          # forecast, map build, demos
 figures/ida_v0_event_map.html     # interactive map
 figures/ida_v0_assets/            # map layers
 data/forecasts/                   # clipped forcing NetCDF (small)
+tests/fixtures/                   # synthetic SFINCS + exposure layers
 tests/
 ```
+
+### SFINCS local pipeline (offline)
+
+Synthetic SFINCS v2.5.0 UGRID fixtures plus cloud-native export, CPU↔GPU
+validation, and susceptibility scoring. See
+[`docs/SFINCS_LOCAL_PIPELINE.md`](docs/SFINCS_LOCAL_PIPELINE.md).
 
 ## Install
 

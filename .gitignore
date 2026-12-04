@@ -15,6 +15,11 @@ __pycache__/
 /data/raw/rainfall/mrms_event/
 /data/raw/infrastructure/
 
+# SFINCS pipeline local exports (fixtures under tests/fixtures are kept)
+*.tmp.tif
+*.zarr/
+!tests/fixtures/**
+
 # Keep demo map deliverables + clipped Ida forcing
 /figures/*
 !/figures/ida_v0_event_map.html

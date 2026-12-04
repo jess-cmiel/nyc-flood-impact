@@ -1,19 +1,46 @@
 PYTHON ?= python3
 VENV ?= .venv
 ACTIVATE = . $(VENV)/bin/activate
+export PYTHONPATH := .
 
 help:
-	@echo "Available targets: setup, install, demo, clean"
+	@echo "Available targets: setup, install, demo, fixtures, sfincs-pipeline, test, clean"
 
 setup:
 	$(PYTHON) -m venv $(VENV)
 
 install:
 	$(ACTIVATE) && python -m pip install --upgrade pip
-	$(ACTIVATE) && python -m pip install -e .
+	$(ACTIVATE) && python -m pip install -e '.[test]'
 
 demo:
 	$(ACTIVATE) && python -m nyc_flash_flood_case_study --demo
+
+fixtures:
+	$(ACTIVATE) && python tests/fixtures/make_synthetic_sfincs.py
+	$(ACTIVATE) && python tests/fixtures/make_synthetic_vectors.py
+
+sfincs-pipeline: fixtures
+	$(ACTIVATE) && python -m src.export.cloud_native_export \
+		--map tests/fixtures/cpu_baseline/sfincs_map.nc \
+		--dem tests/fixtures/subgrid_dem.tif \
+		--out-dir outputs/cpu_baseline --scenario ida_cpu --validate
+	$(ACTIVATE) && python -m src.export.cloud_native_export \
+		--map tests/fixtures/gpu_candidate/sfincs_map.nc \
+		--dem tests/fixtures/subgrid_dem.tif \
+		--out-dir outputs/gpu_candidate --scenario ida_gpu --validate
+	$(ACTIVATE) && python -m src.validation.compare_runs \
+		--cpu tests/fixtures/cpu_baseline/sfincs_map.nc \
+		--gpu tests/fixtures/gpu_candidate/sfincs_map.nc \
+		--out-dir outputs/validation
+	$(ACTIVATE) && python -m src.impact.nyc_susceptibility \
+		--config configs/nyc_scenarios.yaml \
+		--scenario ida_tidesurge_rp10_pluvial \
+		--hmax-cog outputs/cpu_baseline/hmax_cog.tif \
+		--out-dir outputs/impact
+
+test:
+	$(ACTIVATE) && python -m pytest tests/ -v
 
 clean:
 	rm -rf $(VENV) data/processed data/raw figures outputs
