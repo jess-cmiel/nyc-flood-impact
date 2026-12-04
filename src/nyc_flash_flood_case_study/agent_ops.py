@@ -23,9 +23,11 @@ class EvidenceRef:
         "mrms",
         "cosmos",
         "three11",
+        "floodnet",
         "swmm",
         "scenario_diff",
         "scene",
+        "equity",
     ]
     ref_id: str
     summary: str
@@ -83,6 +85,9 @@ AGENT_TOOLS: tuple[dict[str, str], ...] = (
     {"name": "query_susceptibility", "purpose": "χ and factor breakdown for an AOI or asset."},
     {"name": "list_hotspots", "purpose": "Ranked susceptibility × precip hotspot cells."},
     {"name": "list_jeopardy", "purpose": "Cosmos people/infrastructure jeopardy pins."},
+    {"name": "list_311_reports", "purpose": "Fetch flood-related 311 reports in an AOI / time window."},
+    {"name": "triage_311_report", "purpose": "Score one 311 complaint with χ, sensors, Cosmos, equity context."},
+    {"name": "rank_311_inbox", "purpose": "Return TriageQueue ranked by priority for human review."},
     {"name": "propose_interventions", "purpose": "Filter intervention catalog by lead time and cost."},
     {"name": "run_intervention_scenario", "purpose": "Apply InterventionSet, re-sim, return ScenarioDiff."},
     {"name": "optimize_staging", "purpose": "cuOpt routing/staging given flooded-edge constraints."},
@@ -123,8 +128,23 @@ def example_tactical_brief() -> OpsBrief:
             ref_id="bus_cam_Q53_20210901T2105Z",
             summary="Bus camera standing_water + stalled_vehicle; agrees with local χ.",
         ),
+        EvidenceRef(
+            kind="three11",
+            ref_id="311-52103412",
+            summary="Street Flooding (SJ) cluster; triage score 81 (critical) near subway entrance.",
+        ),
     ]
     recommendations = [
+        Recommendation(
+            action="Prioritize field check on top-ranked 311 cluster",
+            where="South Queens arterial; unique_key 311-52103412 and neighbors",
+            when="Immediate human review of TriageQueue critical tier",
+            why="High χ + street flooding descriptor + critical asset proximity + Cosmos water.",
+            priority="critical",
+            expected_effect="Collapse duplicate complaints into one verified incident for staging.",
+            intervention_kind="drainage_ops",
+            citations=[evidence[0], evidence[2]],
+        ),
         Recommendation(
             action="Stage two trailer pumps and clean catch basins",
             where="South Queens arterial segment near focus hotspot",
@@ -133,7 +153,7 @@ def example_tactical_brief() -> OpsBrief:
             priority="high",
             expected_effect="Lower local χ and reduce disrupted road-km in factor-stack re-sim.",
             intervention_kind="temporary_pump",
-            citations=evidence,
+            citations=evidence[:2],
         ),
         Recommendation(
             action="Reroute local bus away from impassable segment",
@@ -149,13 +169,15 @@ def example_tactical_brief() -> OpsBrief:
     return build_ops_brief(
         situation_summary=(
             "Tactical window: Earth-2 precip peak near +12 h with high χ along lowland "
-            "arterials. Cosmos bus-cam evidence corroborates standing water."
+            "arterials. 311 inbox shows a critical Street Flooding cluster; Cosmos bus-cam "
+            "corroborates standing water."
         ),
         evidence=evidence,
         recommendations=recommendations,
         uncertainties=[
             "Ensemble spread still wide west of the bay.",
             "Factor-stack re-sim only; SWMM tier not yet run for this AOI.",
+            "311 underreporting possible in adjacent high-χ tracts with few complaints.",
         ],
     )
 

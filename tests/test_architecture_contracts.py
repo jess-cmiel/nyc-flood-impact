@@ -8,6 +8,12 @@ from nyc_flash_flood_case_study.agent_ops import (
     build_ops_brief,
     example_tactical_brief,
 )
+from nyc_flash_flood_case_study.reports_311 import (
+    Report311,
+    TriageContext,
+    build_triage_queue,
+    triage_report,
+)
 from nyc_flash_flood_case_study.digital_twin import SceneState, pivot_to_map, pivot_to_twin
 from nyc_flash_flood_case_study.interventions import (
     Intervention,
@@ -112,7 +118,12 @@ def test_ops_brief_requires_citations_and_human_ack():
     brief = example_tactical_brief()
     assert brief.requires_human_ack is True
     assert len(brief.recommendations) >= 1
-    assert {tool["name"] for tool in AGENT_TOOLS} >= {"run_intervention_scenario", "list_jeopardy"}
+    assert {tool["name"] for tool in AGENT_TOOLS} >= {
+        "run_intervention_scenario",
+        "list_jeopardy",
+        "triage_311_report",
+        "rank_311_inbox",
+    }
 
     built = build_ops_brief(
         situation_summary="test",
@@ -120,3 +131,54 @@ def test_ops_brief_requires_citations_and_human_ack():
         recommendations=brief.recommendations,
     )
     assert built.to_dict()["requires_human_ack"] is True
+
+
+def test_311_triage_ranks_life_safety_and_model_context():
+    quiet = triage_report(
+        Report311(
+            unique_key="1",
+            created_date="2021-09-01T20:00:00",
+            lon=-73.82,
+            lat=40.66,
+            descriptor="Catch Basin Clogged/Flooding (Use Comments) (SC)",
+        ),
+        TriageContext(local_susceptibility=0.2),
+    )
+    hot = triage_report(
+        Report311(
+            unique_key="2",
+            created_date="2021-09-01T20:05:00",
+            lon=-73.81,
+            lat=40.665,
+            descriptor="Street Flooding (SJ)",
+        ),
+        TriageContext(
+            local_susceptibility=0.9,
+            in_hotspot=True,
+            near_critical_asset=True,
+            critical_asset_label="subway_entrance",
+            nearby_report_count_1h=4,
+            cosmos_water_positive=True,
+            floodnet_depth_in=14.0,
+        ),
+    )
+    trapped = triage_report(
+        Report311(
+            unique_key="3",
+            created_date="2021-09-01T20:06:00",
+            lon=-73.815,
+            lat=40.662,
+            descriptor="Street Flooding (SJ)",
+        ),
+        TriageContext(mentions_person_trapped=True, local_susceptibility=0.5),
+    )
+    assert hot.score > quiet.score
+    assert hot.priority in {"high", "critical"}
+    assert trapped.priority == "critical"
+    queue = build_triage_queue(
+        [quiet, hot, trapped],
+        generated_at_utc="2021-09-01T20:10:00Z",
+        area_label="South Queens",
+    )
+    assert queue.items[0].unique_key in {"2", "3"}
+    assert queue.n_critical >= 1

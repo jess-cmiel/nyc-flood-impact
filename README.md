@@ -8,8 +8,9 @@ upstream contribution to [NVIDIA/earth2studio](https://github.com/NVIDIA/earth2s
 
 **Product architecture:** see [`docs/PRODUCT_ARCHITECTURE.md`](docs/PRODUCT_ARCHITECTURE.md)
 for the layered system design, susceptibility factor model, map⇄digital-twin pivot,
-intervention re-sim loop, Cosmos 3 camera corroboration, agentic ops briefs, and NVIDIA
-stack convergence (Earth2Studio, CorrDiff, PhysicsNeMo, Cosmos 3, NIM, Omniverse, cuOpt).
+intervention re-sim loop, 311 triage, Cosmos 3 camera corroboration, agentic ops briefs,
+innovation research (FloodNet, equity, multi-agent), and NVIDIA stack convergence
+(Earth2Studio, CorrDiff, PhysicsNeMo, Cosmos 3, NIM, Omniverse, cuOpt).
 
 ## What this is / is not
 

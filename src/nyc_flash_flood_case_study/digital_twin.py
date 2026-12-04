@@ -37,7 +37,7 @@ class SceneState:
     lead_hours: float = 12.0
     ensemble_id: str = "mean"
     layers: list[str] = field(
-        default_factory=lambda: ["precip", "susceptibility", "hotspots"]
+        default_factory=lambda: ["precip", "susceptibility", "hotspots", "311"]
     )
     intervention_set_id: str = "baseline"
     focus_asset_id: str | None = None
@@ -62,7 +62,7 @@ class SceneState:
             pose=pose,
             lead_hours=float(payload.get("lead_hours", 12.0)),
             ensemble_id=str(payload.get("ensemble_id", "mean")),
-            layers=list(payload.get("layers") or ["precip", "susceptibility", "hotspots"]),
+            layers=list(payload.get("layers") or ["precip", "susceptibility", "hotspots", "311"]),
             intervention_set_id=str(payload.get("intervention_set_id", "baseline")),
             focus_asset_id=payload.get("focus_asset_id"),
             notes=str(payload.get("notes") or ""),
