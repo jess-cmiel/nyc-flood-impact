@@ -29,6 +29,8 @@ import rasterio
 import yaml
 from rasterio.sample import sample_gen
 
+from compute.backend import ComputeContext, get_compute_context
+
 
 TIER_ORDER = ("nuisance", "disruptive", "severe", "dry")
 
@@ -163,11 +165,14 @@ def overlay_exposures(
 def composite_tract_scores(
     exposures: dict[str, gpd.GeoDataFrame],
     cfg: dict[str, Any],
+    *,
+    compute: ComputeContext | None = None,
 ) -> gpd.GeoDataFrame:
     """Aggregate exposure impacts to census tracts with SVI weighting."""
     if "census_tracts" not in exposures:
         raise KeyError("census_tracts layer required for composite scoring")
 
+    ctx = compute or get_compute_context()
     tracts = exposures["census_tracts"].copy()
     weights = cfg.get("exposure_weights", {})
     svi_weight = float(cfg.get("social_vulnerability", {}).get("weight", 0.35))
@@ -177,7 +182,7 @@ def composite_tract_scores(
     if svi_field not in tracts.columns and "svi" in tracts.columns:
         svi_field = "svi"
 
-    # Spatial join point/polygon exposures into tracts
+    # Spatial join point/polygon exposures into tracts via ComputeContext
     tract_geom = tracts[["geometry"]].copy()
     tract_geom["tract_ix"] = np.arange(len(tract_geom))
 
@@ -187,7 +192,12 @@ def composite_tract_scores(
         layer = exposures[layer_name]
         if layer.empty:
             return np.zeros(len(tracts), dtype=float)
-        joined = gpd.sjoin(layer[["impact_score", "geometry"]], tract_geom, how="left", predicate="intersects")
+        joined = ctx.spatial_join(
+            layer[["impact_score", "geometry"]],
+            tract_geom,
+            how="left",
+            predicate="intersects",
+        )
         means = joined.groupby("tract_ix")["impact_score"].mean()
         arr = np.zeros(len(tracts), dtype=float)
         arr[means.index.astype(int)] = means.values
@@ -283,13 +293,16 @@ def score_scenario(
     scenario_id: str,
     hmax_cog: Path,
     vector_paths: dict[str, Path] | None = None,
+    *,
+    compute: ComputeContext | None = None,
 ) -> dict[str, Any]:
     scenario = get_scenario(cfg, scenario_id)
     if vector_paths is None:
         vector_paths = resolve_vector_paths(cfg)
 
+    ctx = compute or get_compute_context()
     exposures = overlay_exposures(hmax_cog, vector_paths, cfg)
-    tracts = composite_tract_scores(exposures, cfg)
+    tracts = composite_tract_scores(exposures, cfg, compute=ctx)
 
     tier_counts: dict[str, dict[str, int]] = {}
     for name, gdf in exposures.items():

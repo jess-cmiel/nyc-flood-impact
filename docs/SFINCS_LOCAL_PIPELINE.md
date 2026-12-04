@@ -101,6 +101,50 @@ Defaults are loaded from `configs/nyc_scenarios.yaml` under `export_targets`.
 Provenance is written into Zarr attrs and COG TIFF tags:
 `disconnected_cells_removed`, `downscale_mode`, `min_connected_area_m2`.
 
+## Decision dashboard (Streamlit + PyDeck)
+
+Install app extras, then launch the interactive 3D WebGL dashboard:
+
+```bash
+pip install -e '.[test,app]'
+make app
+# equivalent: streamlit run src/app/dashboard.py
+```
+
+The dashboard shows Alienware GPU connectivity, scenario selector (`S01`–`S07`),
+executive KPIs (flooded buildings, subway disruption, FVI blind-spots, cascading
+outages, Expected Annual Damage), extruded building footprints colored by
+`hmax`, and analytical tabs for DEP GI counterfactuals, empirical 311/FloodNet
+hit-rates, and CPU↔GPU / CFL bottlenecks. Use **Generate Executive Neighborhood
+Brief** to download a Markdown/HTML resilience summary.
+
+## Alienware GPU worker (hybrid Mac → Tailscale dispatcher)
+
+On the Alienware (`100.99.103.37` over Tailscale):
+
+```bash
+pip install -e '.[app]'
+make worker
+# equivalent: python -m compute.remote_worker --host 0.0.0.0 --port 8765
+```
+
+Endpoints:
+
+- `GET /health` — CUDA backend, `nvidia-smi` telemetry, disk space
+- `POST /jobs/run` — remote `export` / `validation` / `infiltration` / `susceptibility`
+
+On the Mac, `RemoteAlienwareClient` probes Tailscale with a 1.5 s timeout and
+automatically falls back to local CPU (`ComputeContext(mode="cpu")`) when the
+workstation is offline. The dashboard status badge reflects this.
+
+## Cascading risk & Expected Annual Damage (EAD)
+
+`src/impact/cascading_risk.py` builds a NetworkX dependency graph (substations /
+DEP pumps / subway portals → lines → tracts), propagates secondary outages when
+asset `hmax` exceeds 0.50 m, and integrates scenario depth–damage curves with
+`annual_exceedance_prob` weights (`S01`–`S07` in `configs/nyc_scenarios.yaml`).
+GI benefit is the S07 (no GI) vs S06 (with DEP GI) counterfactual.
+
 ## TODO hooks (Alienware / NYC Open Data)
 
 When the remote workstation is back online, replace paths in
