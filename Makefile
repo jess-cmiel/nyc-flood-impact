@@ -6,14 +6,14 @@ export PYTHONPATH := .
 help:
 	@echo "Available targets: setup, install, demo, fixtures, sfincs-pipeline,"
 	@echo "  fetch-nyc-exposure-quick, fetch-nyc-exposure-full, fetch-nyc-validation,"
-	@echo "  build-infiltration, empirical-benchmark, preview-map, test, clean"
+	@echo "  build-infiltration, empirical-benchmark, preview-map, app, worker, test, clean"
 
 setup:
 	$(PYTHON) -m venv $(VENV)
 
 install:
 	$(ACTIVATE) && python -m pip install --upgrade pip
-	$(ACTIVATE) && python -m pip install -e '.[test]'
+	$(ACTIVATE) && python -m pip install -e '.[test,app]'
 
 demo:
 	$(ACTIVATE) && python -m nyc_flash_flood_case_study --demo
@@ -74,6 +74,12 @@ preview-map:
 		--susceptibility outputs/impact/tract_susceptibility_ida_tidesurge_rp10_pluvial.geojson \
 		--validation-report outputs/validation/validation_report.json \
 		--out outputs/viz/flood_susceptibility_preview.html
+
+app:
+	$(ACTIVATE) && streamlit run src/app/dashboard.py
+
+worker:
+	$(ACTIVATE) && python -m compute.remote_worker --host 0.0.0.0 --port 8765
 
 test:
 	$(ACTIVATE) && python -m pytest tests/ -v

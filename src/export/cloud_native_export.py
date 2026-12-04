@@ -33,15 +33,15 @@ import numpy as np
 import rasterio
 import xarray as xr
 from rasterio.enums import Resampling
-from scipy.ndimage import label
 import yaml
+
+from compute.backend import ComputeContext, get_compute_context
 
 # Prefer modern zarr via xarray
 try:
     import zarr
 except ImportError as exc:  # pragma: no cover
     raise SystemExit("zarr is required for cloud-native export") from exc
-
 
 FACE_VARS = (
     "zb",
@@ -393,8 +393,15 @@ def export_cogs(
     downscale_mode: str = "zsmax_minus_dem",
     remove_disconnected_flooding: bool = True,
     min_connected_area_m2: float = 500.0,
+    compute: ComputeContext | None = None,
 ) -> dict[str, Path]:
-    """Downscale and write ``hmax_cog.tif`` / ``zsmax_cog.tif``."""
+    """Downscale and write ``hmax_cog.tif`` / ``zsmax_cog.tif``.
+
+    Heavy array ops (``zsmax - dem`` depth and connected-component filtering)
+    route through ``ComputeContext`` so CUDA accelerates on Alienware while
+    macOS falls back to NumPy/SciPy with identical outputs.
+    """
+    ctx = compute or get_compute_context()
     arrays, profile = downscale_quadtree_to_raster(map_path, dem_path, ["hmax", "zsmax"])
     dem = None
     with rasterio.open(dem_path) as src:
@@ -403,36 +410,25 @@ def export_cogs(
     valid_dem = np.isfinite(dem) & (dem != nodata)
 
     if downscale_mode == "zsmax_minus_dem":
-        zs = arrays["zsmax"].astype(np.float32)
-        h = np.maximum(zs - dem, 0.0)
-        h = np.where(valid_dem, h, np.float32(nodata))
-        arrays["hmax"] = h.astype(np.float32)
+        arrays["hmax"] = ctx.water_depth_from_zsmax(
+            arrays["zsmax"],
+            dem,
+            nodata=float(nodata),
+            valid_mask=valid_dem,
+        )
 
     removed_cells = 0
     if remove_disconnected_flooding:
-        h = arrays["hmax"].astype(np.float32)
         cell_area = abs(float(profile["transform"].a) * float(profile["transform"].e))
-        wet = np.isfinite(h) & (h > 0.05) & valid_dem
-        if wet.any():
-            # Seed from domain boundary wet cells as proxy for connected flow paths.
-            seeds = np.zeros_like(wet, dtype=bool)
-            seeds[0, :] = wet[0, :]
-            seeds[-1, :] = wet[-1, :]
-            seeds[:, 0] = wet[:, 0]
-            seeds[:, -1] = wet[:, -1]
-            labeled, n = label(wet)
-            keep = np.zeros(n + 1, dtype=bool)
-            seed_labels = np.unique(labeled[seeds & (labeled > 0)])
-            keep[seed_labels] = True
-            # keep sufficiently large components even if interior
-            counts = np.bincount(labeled.ravel(), minlength=n + 1)
-            min_cells = int(np.ceil(min_connected_area_m2 / max(cell_area, 1e-6)))
-            large_labels = np.where(counts >= min_cells)[0]
-            keep[large_labels] = True
-            filtered = wet & keep[labeled]
-            removed_cells = int(np.count_nonzero(wet & ~filtered))
-            h = np.where(filtered, h, np.where(valid_dem, 0.0, np.float32(nodata)))
-            arrays["hmax"] = h.astype(np.float32)
+        arrays["hmax"], removed_cells = ctx.filter_disconnected_flood(
+            arrays["hmax"].astype(np.float32),
+            valid_mask=valid_dem,
+            wet_threshold_m=0.05,
+            min_connected_area_m2=min_connected_area_m2,
+            cell_area_m2=cell_area,
+            nodata=float(nodata),
+            seed_from_boundary=True,
+        )
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -441,13 +437,13 @@ def export_cogs(
         "disconnected_cells_removed": removed_cells,
         "downscale_mode": downscale_mode,
         "min_connected_area_m2": float(min_connected_area_m2),
+        "compute_mode": ctx.mode,
     }
     for var, arr in arrays.items():
         path = out_dir / f"{var}_cog.tif"
         write_cog(arr, profile, path, compression=compression, tags=provenance_tags)
         paths[var] = path
     return paths
-
 
 def export_cloud_native(
     map_path: Path,
@@ -460,8 +456,10 @@ def export_cloud_native(
     downscale_mode: str = "zsmax_minus_dem",
     remove_disconnected_flooding: bool = True,
     min_connected_area_m2: float = 500.0,
+    compute: ComputeContext | None = None,
 ) -> dict[str, Any]:
     """Full export: Zarr store + hmax/zsmax COGs."""
+    ctx = compute or get_compute_context()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     zarr_path = out_dir / "sfincs_quadtree.zarr"
@@ -475,6 +473,7 @@ def export_cloud_native(
             "downscale_mode": downscale_mode,
             "remove_disconnected_flooding": bool(remove_disconnected_flooding),
             "min_connected_area_m2": float(min_connected_area_m2),
+            "compute_mode": ctx.mode,
         },
     )
     cogs = export_cogs(
@@ -485,6 +484,7 @@ def export_cloud_native(
         downscale_mode=downscale_mode,
         remove_disconnected_flooding=remove_disconnected_flooding,
         min_connected_area_m2=min_connected_area_m2,
+        compute=ctx,
     )
     result = {
         "zarr": str(zarr_path),
@@ -495,6 +495,7 @@ def export_cloud_native(
         "downscale_mode": downscale_mode,
         "remove_disconnected_flooding": bool(remove_disconnected_flooding),
         "min_connected_area_m2": float(min_connected_area_m2),
+        "compute_mode": ctx.mode,
     }
     (out_dir / "export_manifest.json").write_text(json.dumps(result, indent=2) + "\n")
     return result

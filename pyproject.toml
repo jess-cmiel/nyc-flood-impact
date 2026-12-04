@@ -34,6 +34,7 @@ dependencies = [
   "PyYAML>=6.0",
   "affine>=2.4",
   "numcodecs>=0.12",
+  "networkx>=3.2",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +45,14 @@ swmm = ["pyswmm>=2.1"]
 sfincs = ["hydromt-sfincs>=1.1"]
 test = ["pytest>=8"]
 viz = ["nbformat>=5.10", "nbclient>=0.10", "jupyter>=1.1"]
+app = [
+  "streamlit>=1.28",
+  "pydeck>=0.9",
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "networkx>=3.2",
+  "httpx>=0.27",
+]
 
 [project.scripts]
 sfincs-cloud-export = "export.cloud_native_export:main"
@@ -52,6 +61,7 @@ nyc-susceptibility = "impact.nyc_susceptibility:main"
 flood-map-preview = "viz.map_preview:main"
 nyc-empirical-validation = "validation.nyc_empirical_validation:main"
 nyc-build-infiltration = "preprocessing.build_nyc_infiltration:main"
+nyc-alienware-worker = "compute.remote_worker:main"
 
 [project.urls]
 Repository = "https://github.com/jess-cmiel/nyc-flood-impact"
