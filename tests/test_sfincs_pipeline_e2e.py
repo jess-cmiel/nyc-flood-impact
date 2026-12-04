@@ -165,6 +165,8 @@ def test_phase3_susceptibility(phase0_fixtures, tmp_path):
 
     cfg = yaml.safe_load(CONFIG.read_text())
     vec = phase0_fixtures / "vectors"
+    # Force synthetic fixtures for this e2e path (ignore any local NYC Open Data cache).
+    cfg["data_hooks"]["nyc_open_data"] = {}
     cfg["data_hooks"]["local_fixtures"].update(
         {
             "dem": str(phase0_fixtures / "subgrid_dem.tif"),
@@ -248,6 +250,7 @@ def test_phases_0_to_3_sequential(phase0_fixtures, tmp_path):
 
     cfg = yaml.safe_load(CONFIG.read_text())
     vec = phase0_fixtures / "vectors"
+    cfg["data_hooks"]["nyc_open_data"] = {}
     cfg["data_hooks"]["local_fixtures"].update(
         {
             "buildings": str(vec / "buildings.geojson"),
