@@ -63,12 +63,17 @@ for public-safety use.
 
 | Persona | Job to be done | Primary mode |
 | --- | --- | --- |
-| City resilience / OEM analyst | “Where do we pre-position pumps and road closures 6–18 h out?” | Tactical + agent |
-| DOT / MTA ops planner | “Which arterials and stations sit in high susceptibility × precip hotspots?” | Tactical + twin |
+| City resilience / OEM analyst | “Where do we pre-position pumps and road closures 6–18 h out?” | Prep + agent |
+| DOT / MTA ops planner | “Which arterials and stations sit in high susceptibility × precip hotspots?” | Prep + twin |
 | Drainage / DEP engineer | “If we add storage / clean basins here, how does flooding change?” | Intervene + re-sim |
 | Field / transit camera ops | “Do bus cams show standing water where the model is hot?” | Cosmos corroborate |
-| Climate / risk researcher | “How bad could an Ida-like remnant have been under nearby atmospheres?” | Planning / HENS |
+| Climate / risk researcher | “How bad could an Ida-like remnant have been under nearby atmospheres?” | Learn / HENS |
+| Real-estate diligence lead | “What’s the street-level story for this parcel under Ida-like weather?” | My-block + twin |
+| Insurance portfolio analyst | “Which policies sit under tonight’s P90 hotspot?” | Prep ensembles |
 | Public / civic demo visitor | “Show me the storm arriving — then take me to the flooded street.” | Storyline → twin |
+
+**One spine, many packages.** Technical modules stay shared; sector packages
+(`sector_packages.py`, §15) select modes, skins, outputs, and API hooks for each buyer.
 
 ---
 
@@ -649,6 +654,7 @@ Contracts: `ux_engagement.py` (`GuidedStory`, `VisualPreset`, `RoleWorkspace`, e
 | `agent_ops.py` | OpsBrief + tool surface (incl. 311 triage + learn/prep tools) |
 | `earth2_horizons.py` | Earth-2 forecast ladder + FailureSignature / PrepPrior contracts |
 | `ux_engagement.py` | Guided stories, visual presets, role skins |
+| `sector_packages.py` | Multi-sector GTM packages (gov, OEM, RE, insurance, …) |
 
 Contract modules define stable data shapes now; runtime Omniverse / Cosmos / LLM / FloodNet
 wiring is staged on the roadmap.
@@ -675,6 +681,61 @@ wiring is staged on the roadmap.
 - 311 triage and Cosmos detections are decision support — not autonomous alerts.
 - Treat complaint silence as ambiguous; pair with sensors and equity overlays.
 - Agent recommends with citations; humans acknowledge safety-critical actions.
+- Sector packages are GTM skins — they do not create filed rating models, appraisals, or
+  autonomous warnings without explicit certification and legal enablement.
 - Keep Earth2Studio / Cosmos install/docs separate; do not vendor NVIDIA upstream by default.
 - Prefer open NYC/NOAA/USGS/FloodNet data with retained attribution; camera access is
   policy-gated and not assumed in open demos.
+
+---
+
+## 15. Multi-sector packaging (advertisable verticals)
+
+Market demand spans emergency managers (live “where is it flooding / in 24 h?”), insurers
+(portfolio + parametric awareness), real estate and lenders (collateral narratives), and
+municipal planning (siting & CIP). Competitors often sell **one** of: static hazard grids,
+live maps, or underwriting scores. This product advertises **event-conditional urban impact
+on a Learn↔Prep twin** — then skins outputs per buyer.
+
+### 15.1 Shared spine (sell once, configure often)
+
+Earth-2 ladder → χ factors → map⇄twin → interventions → 311/FloodNet/Cosmos → agent →
+cuOpt. Sector packages only change: default mode, role skin, featured layers, exports, SLAs.
+
+### 15.2 Vertical packages
+
+| Sector | Pitch (one line) | Must-have additions |
+| --- | --- | --- |
+| **Gov planning / capital** | Stress-test GI & conveyance portfolios on Earth-2 counterfactuals with equity-weighted Δ risk. | HENS studio, intervention ROI, equity/silence maps, CIP export |
+| **Emergency response** | 0–24 h hotspot → 311 triage → pump staging with camera/sensor corroboration. | StormScope blend, triage inbox, OpsBrief, field mode, collab handoff |
+| **Real estate** | Parcel + street-canyon storylines and mitigation what-ifs for IC / tenant narratives. | My-block, twin dive, story export, plain-language captions |
+| **Insurance / parametric** | Ensemble footprints + street evidence for portfolio watch and trigger *research*. | Portfolio overlay, P10/P90, hindcast validation, trigger sandbox (non-binding) |
+| **Transit / utilities** | Watchlists on ridership-weighted stations, pumps, substations from past failures. | FailureSignatures, PrepPriors, network controls, power–flood coupling |
+| **Lending / disclosure** | Named weather-analogy stress narratives for collateral packs with lineage. | Portfolio geocode, stress tables, limitation statements, mitigation credit stories |
+
+Full pitch sheets, API hooks, and compliance blurbs: `sector_packages.py`.
+
+### 15.3 Cross-sell motions that work
+
+1. **OEM win → planning upsell** — after a storm, Learn-mode after-action becomes next year’s CIP study.  
+2. **RE diligence → insurance/lending** — same parcel dossier feeds broker and credit committees.  
+3. **Transit asset watch → EOC** — PrepPriors drop into emergency triage during the event.  
+4. **Municipal parametric interest** — FloodNet + χ area metrics as *research* inputs toward triggers (partner with carrier; we stay data/UX).
+
+### 15.4 What not to over-claim in ads
+
+| Sector | Safe claim | Avoid |
+| --- | --- | --- |
+| Gov | “Explore intervention scenarios” | “Certified design flood elevations” |
+| Emergency | “Decision support for staging” | “Automated public alerts” |
+| Real estate | “Site narrative & mitigation options” | “Flood zone determination / valuation” |
+| Insurance | “Portfolio situational awareness” | “Filed rating / binding parametric trigger” |
+| Lending | “Diligence appendix with uncertainty” | “Regulatory capital number” |
+
+### 15.5 Packaging extras that unlock sales
+
+- **White-label story player** — agency or REIT brand on guided Ida/future-storm tours.  
+- **Portfolio CSV / API ingest** — drop policy or property IDs; get watchlists back.  
+- **Audit / lineage PDF** — every χ and triage score cites inputs (model committees love this).  
+- **SLA tiers** — research replay vs near-real-time prep (nowcast latency, camera retention).  
+- **Partner channels** — Earth-2/NVIDIA ecosystem, brokers, systems integrators for EOC GIS.

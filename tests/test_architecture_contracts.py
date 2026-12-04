@@ -14,6 +14,12 @@ from nyc_flash_flood_case_study.reports_311 import (
     build_triage_queue,
     triage_report,
 )
+from nyc_flash_flood_case_study.sector_packages import (
+    SECTOR_PACKAGES,
+    get_package,
+    pitch_sheet,
+    shared_spine_capabilities,
+)
 from nyc_flash_flood_case_study.ux_engagement import (
     DEFAULT_ROLE_WORKSPACES,
     DEFAULT_VISUAL_PRESETS,
@@ -234,3 +240,15 @@ def test_ux_engagement_story_and_role_catalogs():
     roles = {workspace.role for workspace in DEFAULT_ROLE_WORKSPACES}
     assert roles >= {"public", "ops", "field"}
     assert len(catalog_ux_innovations()) >= 10
+
+
+def test_sector_packages_cover_core_verticals():
+    ids = {package.sector_id for package in SECTOR_PACKAGES}
+    assert ids >= {"gov_planning", "emergency_response", "real_estate", "insurance"}
+    insurance = get_package("insurance")
+    assert "Portfolio" in insurance.headline_outputs[0] or "portfolio" in insurance.pitch.lower()
+    assert "not" in insurance.compliance_notes.lower() or "Research" in insurance.compliance_notes
+    assert len(pitch_sheet()) == len(SECTOR_PACKAGES)
+    assert "Learn ↔ Prep" in " ".join(shared_spine_capabilities()) or any(
+        "Learn" in item for item in shared_spine_capabilities()
+    )
