@@ -126,3 +126,6 @@ __pycache__/
 # STRATA aux / spike outputs (HF weights + generated SCRIP; local only)
 data/raw/strata_v1/
 outputs/strata_sfincs_spike/
+
+# Local agent quarantine (empty layers / scratch)
+.local_quarantine/
