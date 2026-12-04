@@ -20,7 +20,14 @@ from nyc_flash_flood_case_study.ux_engagement import (
     catalog_ux_innovations,
     example_ida_replay_story,
 )
-from nyc_flash_flood_case_study.digital_twin import SceneState, pivot_to_map, pivot_to_twin
+from nyc_flash_flood_case_study.digital_twin import SceneState, pivot_product_mode, pivot_to_map, pivot_to_twin
+from nyc_flash_flood_case_study.earth2_horizons import (
+    EARTH2_FORECAST_LADDER,
+    FailureSignature,
+    pivot_mode,
+    short_term_prep_plan,
+    signatures_to_priors,
+)
 from nyc_flash_flood_case_study.interventions import (
     Intervention,
     InterventionSet,
@@ -42,22 +49,51 @@ def test_map_twin_pivot_preserves_scenario_context():
     state = SceneState.from_dict(
         {
             "view": "map",
+            "product_mode": "learn",
             "pose": {"lon": -73.82, "lat": 40.66, "zoom": 12},
             "lead_hours": 18,
             "ensemble_id": "member_3",
             "intervention_set_id": "iset_demo",
             "layers": ["precip", "susceptibility", "cosmos"],
+            "active_prior_ids": ["prior_a"],
         }
     )
     twin = pivot_to_twin(state, lon=-73.81, lat=40.665, focus_asset_id="road_42")
     assert twin.view == "twin"
+    assert twin.product_mode == "learn"
     assert twin.lead_hours == 18
     assert twin.ensemble_id == "member_3"
     assert twin.intervention_set_id == "iset_demo"
     assert twin.focus_asset_id == "road_42"
+    assert twin.active_prior_ids == ["prior_a"]
     back = pivot_to_map(twin)
     assert back.view == "map"
     assert back.ensemble_id == "member_3"
+    prep = pivot_product_mode(back, "prep")
+    assert prep.product_mode == "prep"
+    assert prep.forecast_horizon == short_term_prep_plan().primary_horizon
+
+
+def test_earth2_ladder_and_failure_to_prep_priors():
+    assert any(component.component_id == "stormscope_nowcast" for component in EARTH2_FORECAST_LADDER)
+    assert pivot_mode("prep").mode == "prep"
+    assert pivot_mode("learn").mode == "learn"
+    signature = FailureSignature(
+        signature_id="sig_ida_station",
+        event_id="ida_2021",
+        asset_id="subway_entrance_42",
+        asset_type="subway_entrance",
+        lon=-73.82,
+        lat=40.66,
+        failure_mode="ponding",
+        evidence=["311-1", "floodnet-9"],
+        chi_at_failure=0.88,
+        lead_hours_when_detectable=6.0,
+    )
+    priors = signatures_to_priors([signature], analogy="Ida-like +12 h intense pulse")
+    assert len(priors) == 1
+    assert priors[0].watch_score >= 0.8
+    assert "Ida-like" in priors[0].weather_analogy
 
 
 def test_intervention_diff_and_factor_hooks():

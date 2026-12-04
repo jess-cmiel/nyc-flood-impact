@@ -45,9 +45,11 @@ uncertainty, and useful enough to prioritize roads, transit, and drainage respon
    χ, sensors, cameras, clusters, and equity — not a flat pin dump.
 7. **Agentic operations** — an ops agent proposes staging, interventions, routing, and triage
    under uncertainty, citing χ factors, twin context, 311, and Cosmos observations.
-8. **Dual operating modes on one stack** — *tactical* (next 24 h) and *planning* (HENS-style
-   counterfactuals), both feeding the same twin + intervention loop.
-9. **NVIDIA stack convergence as product spine** — Earth2Studio + CorrDiff + PhysicsNeMo +
+8. **Learn ↔ Prep pivot** — one stack mines past infrastructure failures (Ida replay) and
+   applies them as priors when short-term Earth-2 weather says a similar pulse is coming.
+9. **Earth-2 short-horizon ladder** — StormScope nowcasts (0–6 h) → FCN3/SFNO ensembles →
+   CorrDiff km-scale → χ / triage / staging (not only a single FCN+AFNO path).
+10. **NVIDIA stack convergence as product spine** — Earth2Studio + CorrDiff + PhysicsNeMo +
    Cosmos 3 + NIM + Omniverse + cuOpt, not a one-off research notebook.
 
 **What this is not.** Operational NWS flood warning, calibrated inundation depth, insurance
@@ -93,8 +95,8 @@ for public-safety use.
 ├──────────────────────────────────────────────────────────────────────────────┤
 │  Susceptibility ·  Factor stack + weights · uncertainty bands                │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│  Atmosphere   ·  Earth2Studio FCN/SFNO · Precip diagnostic · CorrDiff*       │
-│                  HENS / large ensembles* · TensorRT / NIM serving*           │
+│  Atmosphere   ·  StormScope nowcast* · FCN3/SFNO ensembles · Precip diagnostic│
+│                  CorrDiff* · HENS counterfactuals* · NIM / TensorRT serving*  │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │  Truth & data ·  USGS DEM · NLCD/impervious · OSM infra · NYC 311            │
 │                  NOAA MRMS QPE · camera streams* · RAPIDS ETL*               │
@@ -122,10 +124,11 @@ for public-safety use.
 
 | Capability | NVIDIA / GPU tech | Product use |
 | --- | --- | --- |
-| Global / regional forecast | Earth2Studio (FCN, SFNO, …) | 6–24 h tactical precip |
-| Precipitation diagnostic | PrecipitationAFNO / PhysicsNeMo-trained diagnostic | Consistent rainfall from atmospheric state |
-| Generative downscaling | CorrDiff (NIM microservice) | Coarse → km-scale precip without dynamical nesting cost |
-| Huge ensembles / counterfactuals | HENS / PrecipHENS-style pipelines | Planning mode: physically plausible extremes |
+| Nowcast (0–6 h) | Earth-2 Nowcasting / **StormScope** | Short-fuse storm & precip evolution for tactical prep |
+| Global / regional forecast | Earth2Studio **FourCastNet / FCN3**, **SFNO** ensembles | 6 h–days atmospheric rollout + uncertainty |
+| Precipitation diagnostic | PrecipitationAFNO / PhysicsNeMo custom diagnostic | Consistent rainfall / NYC flashiness diagnostics |
+| Generative downscaling | **CorrDiff** (NIM microservice) | Coarse → km-scale precip for neighborhood χ |
+| Huge ensembles / counterfactuals | HENS / PrecipHENS-style pipelines | Learn/planning: counterfactual extremes |
 | Physics-ML surrogates | PhysicsNeMo | Fast inundation / sewer surrogate after SWMM labels |
 | Digital twin / weather analytics | Omniverse Blueprint for Earth-2 + city USD scene | Map↔twin pivot; street-canyon flood visualization |
 | Camera understanding / world reasoning | **NVIDIA Cosmos 3** (VLM / omnimodel; Edge for realtime) | Detect standing water, depth cues, people/vehicles in jeopardy; caption evidence |
@@ -142,8 +145,9 @@ twin scene contract, intervention loop, and ops product.
 
 - **Recipes** — versioned weight sets, lead windows, study bbox (`config.py` today;
   future YAML/JSON recipes).
-- **Scene state** — shared `ScenePose` (map center/zoom or twin camera), lead, ensemble
-  member, active layers, intervention set id.
+- **Scene state** — shared pose (map center/zoom or twin camera), **product_mode**
+  (`learn` \| `prep`), forecast horizon, lead, ensemble member, active layers,
+  intervention set id, active prep-prior ids.
 - **Artifacts** — NetCDF forcing, GeoTIFF factors, PNG overlays, GeoJSON infra, HTML map,
   twin USD/material hooks, validation JSON, Cosmos observation events, agent briefs.
 - **QA gates** — MRMS difference layers; 311 overlap; Cosmos corroboration scores
@@ -212,6 +216,55 @@ For ensemble precip \(P_m\), \(m=1..M\):
 - **PhysicsNeMo surrogate (roadmap)** — train a GPU surrogate on SWMM (or 2D hydraulics)
   labels so tactical mode can approximate depths without full network solve every member.
   Surrogates are the fast path for intervention re-sims in the twin.
+
+### 4.6 Earth-2 short-horizon forecast ladder
+
+v0 proves the app path with **FourCastNet + PrecipitationAFNO**. Short-term *future*
+forecasting should climb a richer Earth-2 ladder (see `earth2_horizons.py`):
+
+```text
+0–6 h     Earth-2 Nowcasting (StormScope)     radar/satellite-conditioned generative storms
+   ↓ blend / handoff
+6–24 h    FCN3 / SFNO ensembles + PrecipAFNO  probabilistic atmospheric + precip diagnostics
+   ↓
+km-scale  CorrDiff NIM                        neighborhood-relevant structure
+   ↓
+urban     χ factor stack → triage → twin      same product spine as Ida replay
+```
+
+| Horizon | Earth-2 component | Product use |
+| --- | --- | --- |
+| **Nowcast** | StormScope | “Rain is already organizing — what floods in 1–3 h?” |
+| **Short-range** | FCN3 / SFNO + PrecipitationAFNO | 6–24 h prep window for pumps, closures, 311 staffing |
+| **Downscale** | CorrDiff | Turn coarse AI precip into street-relevant forcing |
+| **Custom diagnostic*** | PhysicsNeMo | NYC-tuned intensity / bias corrections for flashiness \(J\) |
+| **Counterfactual** | HENS / PrecipHENS | Learn-mode stress tests & planning rehearsals (not ops nowcast) |
+
+**Continuum UX.** One time scrubber: left = nowcast minutes-to-hours, right = short-range
+leads; a seam marker shows where StormScope hands off to FCN3/SFNO. Uncertainty veil
+widens as horizon grows.
+
+### 4.7 Learn ↔ Prep dual mode
+
+The product pivots on one SceneState field: `product_mode ∈ {learn, prep}`.
+
+| | **Learn** (past infrastructure failures) | **Prep** (future weather) |
+| --- | --- | --- |
+| Weather | Hindcast / event replay (Ida, future storms) | StormScope + FCN3/SFNO + CorrDiff forecast |
+| Goal | Align χ with 311, FloodNet, SWMM, asset outages | Pre-position before the pulse hits |
+| Artifact | `FailureSignature` (what broke, where, detectable lead) | `PrepPrior` (watch score + recommended staging) |
+| Agent tools | `mine_failure_signatures` | `apply_prep_priors`, `run_short_term_forecast` |
+| UX | After-action story + silence/failure pins | Elevated watchlist on map/twin + triage boosts |
+
+```text
+Learn:  past event → Earth-2 hindcast → χ → failures → FailureSignatures
+                                                      ↓
+Prep:   live/short-term Earth-2 forecast → χ → apply PrepPriors → stage / triage / twin
+```
+
+Analogies matter: a PrepPrior carries a `weather_analogy` (“Ida-like +12 h intense 6 h
+pulse”) so the UI can say *why* this subway entrance is watched tonight — not a black-box
+risk score.
 
 ---
 
@@ -506,7 +559,7 @@ mode as a municipal studio, not only a storm dashboard.
 3. **Pivot, don’t fork** — map and twin share SceneState; interventions persist across views.
 4. **Explain before alarm** — factor inspector, Cosmos captions, triage reasons, disclaimers.
 5. **Ground with observations** — MRMS, 311, FloodNet, and Cosmos as compare/evidence modes.
-6. **Mode switch is explicit** — Tactical / Planning / Replay / Intervene / Triage.
+6. **Mode switch is explicit** — **Learn ↔ Prep**, plus Replay / Intervene / Triage skins.
 
 ### 11.2 Core interactions
 
@@ -521,6 +574,8 @@ mode as a municipal studio, not only a storm dashboard.
 | **Place intervention** | Drop pump / GI / closure; queue re-sim |
 | **Before / after** | Diff χ and disruption after intervention run |
 | **Cosmos evidence** | Toggle camera detections + jeopardy pins |
+| **Learn ↔ Prep** | Flip product mode; carry priors from failures into the next storm |
+| **Horizon scrub** | Nowcast→short-range continuum with StormScope / FCN3 seam |
 | **Ask agent** | “Triage the new 311s” / “What should we stage?” → OpsBrief |
 | Ops handoff* | Export flooded-edge graph → cuOpt routing |
 
@@ -591,7 +646,8 @@ Contracts: `ux_engagement.py` (`GuidedStory`, `VisualPreset`, `RoleWorkspace`, e
 | `digital_twin.py` | SceneState + map⇄twin pivot contracts |
 | `interventions.py` | Intervention catalog, scenario apply, diff metrics |
 | `perception_cosmos.py` | Cosmos 3 observation / jeopardy schemas |
-| `agent_ops.py` | OpsBrief + tool surface (incl. 311 triage tools) |
+| `agent_ops.py` | OpsBrief + tool surface (incl. 311 triage + learn/prep tools) |
+| `earth2_horizons.py` | Earth-2 forecast ladder + FailureSignature / PrepPrior contracts |
 | `ux_engagement.py` | Guided stories, visual presets, role skins |
 
 Contract modules define stable data shapes now; runtime Omniverse / Cosmos / LLM / FloodNet
@@ -604,10 +660,10 @@ wiring is staged on the roadmap.
 | Stage | Outcome |
 | --- | --- |
 | **v0 (now)** | Earth-2 Ida precip → map with 311 markers; terrain/infra; MRMS QA; factor-stack χ; contracts for twin / intervene / Cosmos / 311 triage / agent |
-| **v1** | χ on map; factor inspector; Earth-2-driven end-to-end; triage panel; guided Ida story + role skins |
-| **v2** | CorrDiff; ensemble bands; SWMM hotspots; 2D intervention re-sim; FloodNet overlay; ask bar + my-block |
-| **v3** | Omniverse twin pivot; PhysicsNeMo surrogate; Cosmos offline bus/curb pilot; live-ish 311 triage; morph compares |
-| **v4** | Multi-agent ops; equity/silence layers; live Cosmos Edge + FloodNet fusion; cuOpt staging; field mode + collab briefs |
+| **v1** | χ on map; factor inspector; Earth-2-driven end-to-end; triage panel; guided Ida story; Learn mode failure mining on Ida |
+| **v2** | CorrDiff + SFNO ensembles; FloodNet; 2D intervention re-sim; ask bar; Prep priors applied to short-range forecasts |
+| **v3** | StormScope nowcast blend; Omniverse twin; PhysicsNeMo surrogate; Cosmos pilot; Learn↔Prep seam in UX |
+| **v4** | Multi-agent ops; live Cosmos Edge + FloodNet; cuOpt staging; field mode; continuous nowcast→short-range ops loop |
 
 ---
 

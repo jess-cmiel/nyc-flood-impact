@@ -81,13 +81,18 @@ class OpsBrief:
 
 # Declared tool surface for an LLM/NIM agent bound to this product.
 AGENT_TOOLS: tuple[dict[str, str], ...] = (
-    {"name": "get_scene_state", "purpose": "Read map/twin SceneState (pose, lead, layers, interventions)."},
+    {"name": "get_scene_state", "purpose": "Read map/twin SceneState (pose, lead, layers, interventions, learn/prep mode)."},
+    {"name": "set_product_mode", "purpose": "Pivot SceneState between learn (past failures) and prep (future weather)."},
+    {"name": "list_earth2_horizons", "purpose": "Show Earth-2 nowcast/short-range/ensemble ladder for the active mode."},
+    {"name": "run_short_term_forecast", "purpose": "Trigger StormScope/FCN3/SFNO+CorrDiff blend for 0–24 h forcing."},
     {"name": "query_susceptibility", "purpose": "χ and factor breakdown for an AOI or asset."},
     {"name": "list_hotspots", "purpose": "Ranked susceptibility × precip hotspot cells."},
     {"name": "list_jeopardy", "purpose": "Cosmos people/infrastructure jeopardy pins."},
     {"name": "list_311_reports", "purpose": "Fetch flood-related 311 reports in an AOI / time window."},
     {"name": "triage_311_report", "purpose": "Score one 311 complaint with χ, sensors, Cosmos, equity context."},
     {"name": "rank_311_inbox", "purpose": "Return TriageQueue ranked by priority for human review."},
+    {"name": "mine_failure_signatures", "purpose": "In learn mode, extract infrastructure FailureSignatures from a past event."},
+    {"name": "apply_prep_priors", "purpose": "In prep mode, elevate assets with priors learned from past failures."},
     {"name": "propose_interventions", "purpose": "Filter intervention catalog by lead time and cost."},
     {"name": "run_intervention_scenario", "purpose": "Apply InterventionSet, re-sim, return ScenarioDiff."},
     {"name": "optimize_staging", "purpose": "cuOpt routing/staging given flooded-edge constraints."},
