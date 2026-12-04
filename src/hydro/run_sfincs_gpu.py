@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
+import os
 import shutil
 import subprocess
-from dataclasses import asdict, dataclass, field
+import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,11 @@ DEFAULT_OUT = REPO_ROOT / "outputs" / "sfincs_gpu_ensemble"
 DEFAULT_PRECIP = (
     REPO_ROOT / "data" / "processed" / "earth2_forcing" / "earth2_precip_historical_ida_ens4.nc"
 )
+# Requested GPU tag. Docker Hub repo deltares/sfincs-gpu currently publishes no tags.
 GPU_IMAGE = "deltares/sfincs-gpu:sfincs-v2.5.0-Hautacam-Release"
+# Official v2.5.0 Hautacam container from the Deltares release notes (tag has no -Release suffix).
+HAUTACAM_IMAGE = "deltares/sfincs-cpu:sfincs-v2.5.0-Hautacam"
+PMTILES_MAGIC = b"PMTiles"
 
 
 @dataclass
@@ -41,6 +46,7 @@ class SfincsGpuConfig:
     percentiles: tuple[int, ...] = (10, 50, 90)
     gpu_image: str = GPU_IMAGE
     dry_run: bool = True
+    strict_gpu: bool = False
     write_pmtiles: bool = True
     assets_geojson: Path = (
         REPO_ROOT / "figures" / "product_assets" / "decision_desk_shortlist.geojson"
@@ -113,18 +119,40 @@ def write_geotiff(path: Path, data: np.ndarray, *, transform=None, crs: str = "E
         dst.write(np.where(np.isfinite(data), data, -9999.0).astype(np.float32), 1)
 
 
-def convert_to_cog(src: Path, dst: Path) -> dict[str, Any]:
-    """Best-effort COG conversion via rio-cogeo; else copy tiled GeoTIFF as COG-like."""
+def _rio_executable() -> Path:
+    # Do not resolve(): the venv python is a symlink into conda, and that bin's
+    # rio does not load the rio-cogeo plugin.
+    return Path(sys.executable).parent / "rio"
+
+
+def convert_to_cog(src: Path, dst: Path, *, strict: bool = False) -> dict[str, Any]:
+    """COG conversion via rio-cogeo. Strict mode validates and does not copy a plain GeoTIFF."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     try:
         from rio_cogeo.cogeo import cog_translate
         from rio_cogeo.profiles import cog_profiles
 
         cog_translate(str(src), str(dst), cog_profiles.get("deflate"), in_memory=False, quiet=True)
-        return {"path": str(dst), "method": "rio-cogeo"}
     except Exception as exc:
+        if strict:
+            raise RuntimeError(f"rio-cogeo failed for {src}: {exc}") from exc
         shutil.copy2(src, dst)
         return {"path": str(dst), "method": "tiled-geotiff-fallback", "note": str(exc)}
+    info: dict[str, Any] = {"path": str(dst), "method": "rio-cogeo"}
+    if strict:
+        rio = _rio_executable()
+        if not rio.exists():
+            raise RuntimeError(f"rio CLI missing at {rio}; cannot validate COG")
+        proc = subprocess.run(
+            [str(rio), "cogeo", "validate", str(dst)],
+            capture_output=True,
+            text=True,
+        )
+        message = (proc.stdout or proc.stderr or "").strip()
+        if proc.returncode != 0:
+            raise RuntimeError(f"rio cogeo validate failed for {dst}: {message}")
+        info["validate"] = message
+    return info
 
 
 def depth_to_extent_geojson(depth: np.ndarray, threshold_m: float = 0.05) -> dict[str, Any]:
@@ -133,21 +161,22 @@ def depth_to_extent_geojson(depth: np.ndarray, threshold_m: float = 0.05) -> dic
     Full contour polygonization is deferred to GDAL when available; for PMTiles we
     emit point samples of inundated cells (valid empty FeatureCollection if dry).
     """
+    from pyproj import Transformer
+
+    to_ll = Transformer.from_crs("EPSG:32618", "EPSG:4326", always_xy=True)
     ys, xs = np.where(depth >= threshold_m)
     feats = []
-    # NYC UTM approx matching write_geotiff origin
+    # NYC UTM approx matching write_geotiff origin, emitted as lon/lat for tippecanoe.
     x0, y0, res = 580000.0, 4540000.0, 200.0
     for i, (r, c) in enumerate(zip(ys.tolist(), xs.tolist())):
         if i > 5000:
             break
+        lon, lat = to_ll.transform(x0 + (c + 0.5) * res, y0 - (r + 0.5) * res)
         feats.append(
             {
                 "type": "Feature",
                 "properties": {"depth_m": float(depth[r, c])},
-                "geometry": {
-                    "type": "Point",
-                    "coordinates": [x0 + (c + 0.5) * res, y0 - (r + 0.5) * res],
-                },
+                "geometry": {"type": "Point", "coordinates": [float(lon), float(lat)]},
             }
         )
     return {"type": "FeatureCollection", "features": feats}
@@ -189,15 +218,27 @@ def join_assets_by_depth(
     return {"type": "FeatureCollection", "features": out}
 
 
-def tippecanoe_pmtiles(geojson: Path, pmtiles: Path) -> dict[str, Any]:
+def _assert_pmtiles_header(path: Path) -> None:
+    with path.open("rb") as handle:
+        magic = handle.read(7)
+    if magic != PMTILES_MAGIC:
+        raise RuntimeError(f"PMTiles header check failed for {path}: {magic!r}")
+
+
+def tippecanoe_pmtiles(geojson: Path, pmtiles: Path, *, strict: bool = False) -> dict[str, Any]:
     pmtiles.parent.mkdir(parents=True, exist_ok=True)
-    tip = shutil.which("tippecanoe")
+    tip = shutil.which("tippecanoe") or str(Path.home() / ".local" / "bin" / "tippecanoe")
+    if not Path(tip).exists():
+        tip = None
     if not tip:
-        # Write a stub sidecar so the Decision Desk can detect missing tippecanoe.
+        if strict:
+            raise RuntimeError("tippecanoe is not installed; refusing stub PMTiles under --strict-gpu")
         stub = pmtiles.with_suffix(".pmtiles.missing.json")
         payload = {"tool": "tippecanoe", "present": False, "geojson": str(geojson)}
         stub.write_text(json.dumps(payload, indent=2))
         return {"path": None, "stub": str(stub), "method": "tippecanoe-missing"}
+    if pmtiles.exists():
+        pmtiles.unlink()
     cmd = [
         tip,
         "-o",
@@ -205,23 +246,68 @@ def tippecanoe_pmtiles(geojson: Path, pmtiles: Path) -> dict[str, Any]:
         "-zg",
         "--drop-densest-as-needed",
         "--extend-zooms-if-still-dropping",
+        "--force",
         str(geojson),
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0 or not pmtiles.exists():
+        detail = (proc.stderr or proc.stdout or "")[-800:]
+        if strict:
+            raise RuntimeError(f"tippecanoe failed ({proc.returncode}): {detail}")
+        return {"path": None, "returncode": proc.returncode, "stderr": detail, "method": "tippecanoe"}
+    if strict:
+        _assert_pmtiles_header(pmtiles)
     return {
-        "path": str(pmtiles) if proc.returncode == 0 else None,
+        "path": str(pmtiles),
         "returncode": proc.returncode,
-        "stderr": proc.stderr[-500:],
         "method": "tippecanoe",
+        "header": "PMTiles",
     }
 
 
+def _docker_image_present(docker: str, image: str) -> bool:
+    proc = subprocess.run([docker, "image", "inspect", image], capture_output=True, text=True)
+    return proc.returncode == 0
+
+
+def resolve_sfincs_image(docker: str, requested: str, *, strict: bool) -> dict[str, Any]:
+    """Pull the requested GPU tag. Strict mode does not substitute a CPU image."""
+    override = os.environ.get("SFINCS_GPU_IMAGE")
+    image = override or requested
+    if _docker_image_present(docker, image):
+        return {"image": image, "pulled": False, "requested": requested}
+    pull = subprocess.run([docker, "pull", image], capture_output=True, text=True)
+    if pull.returncode == 0:
+        return {"image": image, "pulled": True, "requested": requested}
+    detail = (pull.stderr or pull.stdout or "")[-600:]
+    if strict:
+        raise RuntimeError(
+            f"SFINCS GPU image {image} is not available ({detail}). "
+            "deltares/sfincs-gpu publishes no tags; refusing a silent CPU-image fallback."
+        )
+    if _docker_image_present(docker, HAUTACAM_IMAGE):
+        return {
+            "image": HAUTACAM_IMAGE,
+            "pulled": False,
+            "requested": requested,
+            "note": "non-strict only; GPU tag missing",
+        }
+    return {"image": image, "pulled": False, "requested": requested, "error": detail}
+
+
 def try_docker_gpu_run(cfg: SfincsGpuConfig) -> dict[str, Any]:
-    if cfg.dry_run:
+    if cfg.dry_run and not cfg.strict_gpu:
         return {"ran": False, "reason": "dry_run=True"}
     docker = shutil.which("docker")
     if not docker:
+        if cfg.strict_gpu:
+            raise RuntimeError("docker not found; --strict-gpu cannot run deltares/sfincs-gpu")
         return {"ran": False, "reason": "docker not found"}
+    resolved = resolve_sfincs_image(docker, cfg.gpu_image, strict=cfg.strict_gpu)
+    model_dir = Path(cfg.model_dir).resolve()
+    nc = model_dir / "sfincs.nc"
+    if cfg.strict_gpu and not nc.exists():
+        raise FileNotFoundError(f"strict-gpu requires {nc}")
     cmd = [
         docker,
         "run",
@@ -229,16 +315,26 @@ def try_docker_gpu_run(cfg: SfincsGpuConfig) -> dict[str, Any]:
         "--gpus",
         "all",
         "-v",
-        f"{cfg.model_dir.resolve()}:/model",
-        cfg.gpu_image,
+        f"{model_dir}:/data",
+        resolved["image"],
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True)
-    return {
+    info = {
         "ran": proc.returncode == 0,
         "returncode": proc.returncode,
-        "stderr": proc.stderr[-800:],
-        "image": cfg.gpu_image,
+        "stderr": (proc.stderr or "")[-800:],
+        "stdout": (proc.stdout or "")[-800:],
+        "image": resolved["image"],
+        "requested_image": cfg.gpu_image,
+        "sfincs_nc": str(nc),
+        "gpus": "all",
     }
+    if cfg.strict_gpu and proc.returncode != 0:
+        raise RuntimeError(
+            "deltares/sfincs-gpu --gpus all failed against "
+            f"{nc} (image {resolved['image']} rc={proc.returncode}): {info['stderr'] or info['stdout']}"
+        )
+    return info
 
 
 def run_sfincs_gpu_ensemble(cfg: SfincsGpuConfig | None = None, **kwargs: Any) -> dict[str, Any]:
@@ -255,7 +351,10 @@ def run_sfincs_gpu_ensemble(cfg: SfincsGpuConfig | None = None, **kwargs: Any) -
 
     precip = _load_precip_ensemble(Path(cfg.precip_nc), cfg.n_ens)
     gpu_info = try_docker_gpu_run(cfg)
-    hmax = _synthetic_hmax(precip)
+    if cfg.strict_gpu:
+        hmax = _hmax_from_sfincs_map(Path(cfg.model_dir), precip)
+    else:
+        hmax = _synthetic_hmax(precip)
     percentiles = _percentile_stack(hmax, tuple(cfg.percentiles))
 
     cog_paths: dict[str, Any] = {}
@@ -264,25 +363,32 @@ def run_sfincs_gpu_ensemble(cfg: SfincsGpuConfig | None = None, **kwargs: Any) -
         raw = out_dir / f"hmax_p{p}.tif"
         cog = cog_dir / f"hmax_p{p}.tif"
         write_geotiff(raw, arr)
-        cog_paths[f"p{p}"] = convert_to_cog(raw, cog)
+        cog_paths[f"p{p}"] = convert_to_cog(raw, cog, strict=cfg.strict_gpu)
         extent = depth_to_extent_geojson(arr)
         gj = vec_dir / f"extent_p{p}.geojson"
         gj.write_text(json.dumps(extent))
         if cfg.write_pmtiles:
-            extent_paths[f"p{p}"] = tippecanoe_pmtiles(gj, vec_dir / f"extent_p{p}.pmtiles")
+            extent_paths[f"p{p}"] = tippecanoe_pmtiles(
+                gj, vec_dir / f"extent_p{p}.pmtiles", strict=cfg.strict_gpu
+            )
         else:
             extent_paths[f"p{p}"] = {"geojson": str(gj)}
 
     assets = join_assets_by_depth(Path(cfg.assets_geojson), percentiles.get(90, next(iter(percentiles.values()))))
     assets_path = vec_dir / "exposed_assets.geojson"
     assets_path.write_text(json.dumps(assets))
-    assets_pm = tippecanoe_pmtiles(assets_path, vec_dir / "exposed_assets.pmtiles") if cfg.write_pmtiles else {}
+    assets_pm = (
+        tippecanoe_pmtiles(assets_path, vec_dir / "exposed_assets.pmtiles", strict=cfg.strict_gpu)
+        if cfg.write_pmtiles
+        else {}
+    )
 
     report = {
         "n_ens": cfg.n_ens,
         "precip_nc": str(cfg.precip_nc),
         "model_dir": str(cfg.model_dir),
         "gpu": gpu_info,
+        "strict_gpu": cfg.strict_gpu,
         "percentiles": list(cfg.percentiles),
         "cogs": cog_paths,
         "extents": extent_paths,
@@ -304,8 +410,31 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     p.add_argument("--n-ens", type=int, default=4)
     p.add_argument("--no-dry-run", action="store_true", help="Attempt docker GPU run")
+    p.add_argument("--strict-gpu", action="store_true", help="Require GPU container, valid COGs, and PMTiles")
     p.add_argument("--no-pmtiles", action="store_true")
     return p
+
+
+def _hmax_from_sfincs_map(model_dir: Path, precip: np.ndarray) -> np.ndarray:
+    """Read solver max-depth from sfincs_map.nc. Never synthesizes a depth field."""
+    import xarray as xr
+
+    map_nc = Path(model_dir) / "sfincs_map.nc"
+    if not map_nc.exists():
+        raise RuntimeError(
+            f"strict-gpu container did not write {map_nc}; refusing synthetic hmax fallback"
+        )
+    with xr.open_dataset(map_nc) as ds:
+        key = next((name for name in ("hmax", "h", "zsmax", "zb") if name in ds), None)
+        if key is None:
+            raise RuntimeError(f"{map_nc} has no hmax/h/zsmax field: {list(ds.data_vars)}")
+        arr = np.asarray(ds[key].values, dtype=np.float32)
+    while arr.ndim > 2:
+        arr = arr[-1]
+    if arr.ndim != 2:
+        raise RuntimeError(f"unexpected hmax shape {arr.shape} in {map_nc}")
+    ens = precip.shape[0]
+    return np.repeat(arr[None, :, :], ens, axis=0)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -316,7 +445,8 @@ def main(argv: list[str] | None = None) -> None:
             precip_nc=args.precip_nc,
             out_dir=args.out_dir,
             n_ens=args.n_ens,
-            dry_run=not args.no_dry_run,
+            dry_run=not args.no_dry_run and not args.strict_gpu,
+            strict_gpu=args.strict_gpu,
             write_pmtiles=not args.no_pmtiles,
         )
     )

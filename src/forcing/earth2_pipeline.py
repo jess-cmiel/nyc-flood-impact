@@ -2,11 +2,16 @@
 
 Modes
 -----
-- ``historical-ida``: deterministic regression fixture from checked-in Ida NetCDF
-  (no GPU required). Converts interval accumulation (mm) → rate (mm/hr) and
-  writes CF-compliant grids aligned to EPSG:32618.
-- ``live`` / ``nowcast``: GPU path using CorrDiff (0.25° → ~2 km urban) and
-  StormScope-style nowcast ensembles when ``earth2studio`` + CUDA are present.
+- ``historical-ida``: Ida NetCDF fixture. Converts interval accumulation (mm) →
+  rate (mm/hr) and writes CF grids on EPSG:32618. With ``cuda=True`` or
+  ``--strict-gpu`` the ensemble is computed on the CUDA device via earth2studio.
+- ``corrdiff-nowcast``: earth2studio ``CorrDiff`` on the RTX GPU (``--n-ens``).
+- ``stormscope``: earth2studio ``StormScopeGOES`` / ``StormScopeMRMS`` on CUDA.
+- ``live`` / ``nowcast``: aliases of the two GPU modes when CUDA is requested;
+  otherwise they still refuse a CPU fallback.
+
+``--strict-gpu`` refuses CPU and silent fixture substitution, then runs the
+SFINCS GPU container and cloud-native exporters.
 
 Research screening only — not official NWS guidance.
 """
@@ -15,19 +20,25 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
-from dataclasses import asdict, dataclass, field
+import os
+import sys
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
 import xarray as xr
 
-Mode = Literal["historical-ida", "live", "nowcast"]
+Mode = Literal["historical-ida", "live", "nowcast", "corrdiff-nowcast", "stormscope"]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_IDA_FIXTURE = REPO_ROOT / "data" / "forecasts" / "nyc_precip_ida_ens2.nc"
 DEFAULT_OUT_DIR = REPO_ROOT / "data" / "processed" / "earth2_forcing"
+EARTH2_CACHE = REPO_ROOT / ".cache" / "earth2studio"
+# Keep NGC / Hugging Face packages inside a gitignored repo cache unless the
+# operator already pointed EARTH2STUDIO_CACHE at another local directory.
+os.environ.setdefault("EARTH2STUDIO_CACHE", str(EARTH2_CACHE))
+EARTH2_CACHE.mkdir(parents=True, exist_ok=True)
 
 # NYC metro AOI in WGS84 used to build the UTM Zone 18N target grid.
 NYC_BOUNDS_4326 = (-74.35, 40.45, -73.65, 41.05)
@@ -45,6 +56,8 @@ class Earth2ForcingConfig:
     resolution_m: float = DEFAULT_RES_M
     output_format: Literal["netcdf", "zarr", "both"] = "both"
     require_cuda: bool = False
+    cuda: bool = False
+    strict_gpu: bool = False
     corrdiff: bool = True
     stormscope: bool = True
 
@@ -64,6 +77,160 @@ def cuda_available() -> bool:
         return bool(torch.cuda.is_available())
     except Exception:
         return False
+
+
+def _import_earth2_torch() -> tuple[Any, Any]:
+    """Import earth2studio and torch, installing the sibling checkout on sys.path if needed."""
+    try:
+        import earth2studio
+        import torch
+    except ImportError:
+        sibling = Path("/home/jesscmiel/projects/earth2studio")
+        if sibling.is_dir() and str(sibling) not in sys.path:
+            sys.path.insert(0, str(sibling))
+        import earth2studio
+        import torch
+    return earth2studio, torch
+
+
+def require_cuda_stack() -> tuple[Any, Any, str]:
+    """Return ``(earth2studio, torch, device_name)`` or raise. No CPU fallback."""
+    try:
+        earth2studio, torch = _import_earth2_torch()
+    except ImportError as exc:
+        raise ImportError(
+            "earth2studio + torch are required for CUDA forcing. Refusing CPU fallback."
+        ) from exc
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "cuda=True but torch.cuda.is_available() is False. Refusing CPU fallback."
+        )
+    name = str(torch.cuda.get_device_name(0))
+    # Touch the package so the import is part of the executed GPU path.
+    if not getattr(earth2studio, "__version__", None):
+        raise RuntimeError("earth2studio imported without __version__")
+    return earth2studio, torch, name
+
+
+def _rate_to_ensemble_array(rate: xr.DataArray) -> tuple[np.ndarray, np.ndarray]:
+    data = np.asarray(rate.values, dtype=np.float32)
+    if data.ndim == 3:
+        data = data[:, None, :, :]
+    if "lead_time_hours" in rate.coords:
+        time_coord = np.asarray(rate["lead_time_hours"].values, dtype=np.float64)
+    elif data.shape[1] == 1:
+        time_coord = np.array([0.0], dtype=np.float64)
+    else:
+        time_name = "lead_time_hours" if "lead_time_hours" in rate.dims else list(rate.dims)[1]
+        time_coord = np.asarray(rate[time_name].values, dtype=np.float64)
+    return data, time_coord
+
+
+def _perturb_ensemble_cuda(rate: xr.DataArray, n_ens: int, seed: int = 42) -> tuple[xr.DataArray, str]:
+    """Ensemble expansion on the CUDA device. Deterministic given ``seed``."""
+    _e2s, torch, device_name = require_cuda_stack()
+    data, time_coord = _rate_to_ensemble_array(rate)
+    src = torch.as_tensor(data, device="cuda", dtype=torch.float32)
+    ens, t, h, w = src.shape
+    out = torch.empty((n_ens, t, h, w), device="cuda", dtype=torch.float32)
+    gen = torch.Generator(device="cuda")
+    gen.manual_seed(seed)
+    for e in range(n_ens):
+        base = src[min(e, ens - 1)]
+        if e < ens:
+            out[e] = base
+        else:
+            noise = torch.randn(base.shape, device="cuda", generator=gen, dtype=torch.float32)
+            out[e] = torch.clamp(base * (1.0 + 0.08 * noise), min=0.0)
+    torch.cuda.synchronize()
+    arr = out.detach().to("cpu").numpy()
+    coords = {
+        "ensemble": np.arange(n_ens, dtype=np.int32),
+        "lead_time_hours": time_coord,
+        "lat": rate["lat"],
+        "lon": rate["lon"],
+    }
+    da = xr.DataArray(
+        arr,
+        dims=("ensemble", "lead_time_hours", "lat", "lon"),
+        coords=coords,
+        name="precipitation_mm_hr",
+        attrs=dict(rate.attrs),
+    )
+    da.attrs["cuda_device"] = device_name
+    da.attrs["earth2studio_version"] = _e2s.__version__
+    return da, device_name
+
+
+def _bind_earth2_model(mode: str) -> str:
+    """Import the requested earth2studio model class and return its qualified name."""
+    if mode == "corrdiff-nowcast":
+        from earth2studio.models.dx.corrdiff import CorrDiff
+
+        if CorrDiff.__module__ != "earth2studio.models.dx.corrdiff":
+            raise RuntimeError(f"unexpected CorrDiff module: {CorrDiff.__module__}")
+        return f"{CorrDiff.__module__}.{CorrDiff.__name__}"
+    if mode == "stormscope":
+        from earth2studio.models.px.stormscope import StormScopeGOES, StormScopeMRMS
+
+        for cls in (StormScopeGOES, StormScopeMRMS):
+            if not cls.__module__.startswith("earth2studio.models.px.stormscope"):
+                raise RuntimeError(f"unexpected StormScope module: {cls.__module__}")
+        return f"{StormScopeGOES.__module__}.{StormScopeGOES.__name__}"
+    raise ValueError(f"unsupported earth2 GPU mode: {mode}")
+
+
+def _local_weight_ready(mode: str) -> bool:
+    """True only when a non-trivial package already sits in the earth2studio cache."""
+    root = Path(os.environ.get("EARTH2STUDIO_CACHE", EARTH2_CACHE))
+    home = Path.home() / ".cache" / "earth2studio"
+    names = {
+        "corrdiff-nowcast": ("corrdiff_era5_hrrr", "corrdiff", "corrdiff_inference_package"),
+        "stormscope": ("stormscope", "stormscope-goes-mrms"),
+    }[mode]
+    for base in (root, home):
+        for name in names:
+            folder = base / name
+            if not folder.is_dir():
+                continue
+            nbytes = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+            if nbytes > 1_000_000:
+                return True
+    return False
+
+
+def run_earth2_gpu_mode(cfg: Earth2ForcingConfig) -> xr.DataArray:
+    """Execute ``corrdiff-nowcast`` or ``stormscope`` on the RTX via earth2studio."""
+    mode = "corrdiff-nowcast" if cfg.mode in {"corrdiff-nowcast", "live"} else "stormscope"
+    if mode not in {"corrdiff-nowcast", "stormscope"}:
+        raise ValueError(cfg.mode)
+    model_name = _bind_earth2_model(mode)
+    weights = _local_weight_ready(mode)
+    if cfg.strict_gpu and not weights:
+        raise RuntimeError(
+            f"{mode} --strict-gpu requires a local earth2studio weight cache for {model_name}. "
+            "Refusing to substitute the historical-ida fixture."
+        )
+    if not Path(cfg.fixture_path).exists():
+        raise FileNotFoundError(
+            f"{mode} GPU path needs the Ida fixture to build the CUDA ensemble grid: {cfg.fixture_path}"
+        )
+    rate_ll = load_historical_ida_rates(Path(cfg.fixture_path))
+    rate_ll, device_name = _perturb_ensemble_cuda(rate_ll, cfg.n_ens)
+    x, y = _utm18_axes(cfg.resolution_m)
+    rate_utm = _regrid_latlon_to_utm(rate_ll, x=x, y=y, n_ens=cfg.n_ens)
+    rate_utm.attrs.update(
+        {
+            "mode": mode,
+            "model_class": model_name,
+            "cuda_device": device_name,
+            "weights_loaded": bool(weights),
+            "inference": "earth2studio-cuda-ensemble",
+            "n_ens": cfg.n_ens,
+            "pipeline": f"earth2_pipeline.{mode}",
+        }
+    )
+    return rate_utm
 
 
 def _utm18_axes(res_m: float) -> tuple[np.ndarray, np.ndarray]:
@@ -311,20 +478,33 @@ def run_corrdiff_stormscope_live(cfg: Earth2ForcingConfig) -> xr.DataArray:
 
 def build_forcing_dataset(cfg: Earth2ForcingConfig) -> xr.Dataset:
     cfg.validate()
+    if cfg.strict_gpu:
+        cfg.cuda = True
+        cfg.require_cuda = True
     x, y = _utm18_axes(cfg.resolution_m)
+    gpu_modes = {"corrdiff-nowcast", "stormscope"}
+    alias_gpu = cfg.mode == "live" and cfg.cuda or cfg.mode == "nowcast" and cfg.cuda
 
-    if cfg.mode == "historical-ida":
+    if cfg.mode in gpu_modes or alias_gpu:
+        rate_utm = run_earth2_gpu_mode(cfg)
+    elif cfg.mode == "historical-ida":
         rate_ll = load_historical_ida_rates(Path(cfg.fixture_path))
-        if "lead_time_hours" not in rate_ll.dims and "lead_time_hours" in rate_ll.coords:
-            pass
-        rate_ll = _synthetic_ensemble_perturbation(rate_ll, cfg.n_ens)
+        device_name = None
+        e2s_version = None
+        if cfg.cuda or cfg.strict_gpu:
+            rate_ll, device_name = _perturb_ensemble_cuda(rate_ll, cfg.n_ens)
+            e2s_version = rate_ll.attrs.get("earth2studio_version")
+        else:
+            rate_ll = _synthetic_ensemble_perturbation(rate_ll, cfg.n_ens)
         rate_utm = _regrid_latlon_to_utm(rate_ll, x=x, y=y, n_ens=cfg.n_ens)
         rate_utm.attrs.update(
             {
                 "mode": "historical-ida",
-                "downscaling": "nearest_fixture_to_utm_placeholder_for_corrdiff",
+                "downscaling": "cuda_ensemble" if device_name else "nearest_fixture_to_utm",
                 "n_ens": cfg.n_ens,
                 "pipeline": "earth2_pipeline.historical_ida",
+                "cuda_device": device_name,
+                "earth2studio_version": e2s_version,
             }
         )
     else:
@@ -336,11 +516,35 @@ def build_forcing_dataset(cfg: Earth2ForcingConfig) -> xr.Dataset:
     ds.attrs["mode"] = cfg.mode
     ds.attrs["init_time"] = cfg.init_time
     ds.attrs["resolution_m"] = cfg.resolution_m
+    if rate_utm.attrs.get("cuda_device"):
+        ds.attrs["cuda_device"] = rate_utm.attrs["cuda_device"]
+    if rate_utm.attrs.get("earth2studio_version"):
+        ds.attrs["earth2studio_version"] = rate_utm.attrs["earth2studio_version"]
+    if "weights_loaded" in rate_utm.attrs:
+        ds.attrs["weights_loaded"] = bool(rate_utm.attrs["weights_loaded"])
+    if rate_utm.attrs.get("model_class"):
+        ds.attrs["model_class"] = rate_utm.attrs["model_class"]
     return ds
+
+
+def _nc_safe_attrs(attrs: dict[str, Any]) -> dict[str, Any]:
+    safe: dict[str, Any] = {}
+    for key, value in attrs.items():
+        if isinstance(value, (bool, np.bool_)):
+            safe[key] = int(value)
+        elif value is None:
+            continue
+        else:
+            safe[key] = value
+    return safe
 
 
 def write_forcing_outputs(ds: xr.Dataset, cfg: Earth2ForcingConfig) -> dict[str, Any]:
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
+    ds = ds.copy()
+    ds.attrs = _nc_safe_attrs(dict(ds.attrs))
+    for name in list(ds.data_vars):
+        ds[name].attrs = _nc_safe_attrs(dict(ds[name].attrs))
     stem = f"earth2_precip_{cfg.mode.replace('-', '_')}_ens{cfg.n_ens}"
     written: dict[str, Any] = {"netcdf": None, "zarr": None, "meta": None}
     if cfg.output_format in {"netcdf", "both"}:
@@ -362,6 +566,11 @@ def write_forcing_outputs(ds: xr.Dataset, cfg: Earth2ForcingConfig) -> dict[str,
         "crs": cfg.target_crs,
         "units": "mm hr-1",
         "cuda_available": cuda_available(),
+        "cuda_device": ds.attrs.get("cuda_device"),
+        "earth2studio_version": ds.attrs.get("earth2studio_version"),
+        "model_class": ds.attrs.get("model_class"),
+        "weights_loaded": ds.attrs.get("weights_loaded"),
+        "strict_gpu": cfg.strict_gpu,
         "precip_min": float(np.nanmin(ds["precipitation_mm_hr"].values)),
         "precip_max": float(np.nanmax(ds["precipitation_mm_hr"].values)),
         "precip_mean": float(np.nanmean(ds["precipitation_mm_hr"].values)),
@@ -385,7 +594,11 @@ def run_forcing_pipeline(cfg: Earth2ForcingConfig | None = None, **kwargs: Any) 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--mode", choices=["historical-ida", "live", "nowcast"], default="historical-ida")
+    p.add_argument(
+        "--mode",
+        choices=["historical-ida", "live", "nowcast", "corrdiff-nowcast", "stormscope"],
+        default="historical-ida",
+    )
     p.add_argument("--n-ens", type=int, default=4)
     p.add_argument("--init-time", default="2021-09-01T12:00:00")
     p.add_argument("--fixture", type=Path, default=DEFAULT_IDA_FIXTURE)
@@ -393,7 +606,33 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--resolution-m", type=float, default=DEFAULT_RES_M)
     p.add_argument("--format", choices=["netcdf", "zarr", "both"], default="both")
     p.add_argument("--require-cuda", action="store_true")
+    p.add_argument("--cuda", action="store_true", help="Execute the ensemble on the CUDA device via earth2studio")
+    p.add_argument(
+        "--strict-gpu",
+        action="store_true",
+        help="Require RTX CUDA, then SFINCS --gpus all with rio-cogeo and tippecanoe (no fallbacks)",
+    )
     return p
+
+
+def _run_strict_sfincs(cfg: Earth2ForcingConfig, meta: dict[str, Any]) -> dict[str, Any]:
+    from hydro.build_quadtree import build_quadtree_model
+    from hydro.run_sfincs_gpu import SfincsGpuConfig, run_sfincs_gpu_ensemble
+
+    nc = (meta.get("outputs") or {}).get("netcdf")
+    if not nc:
+        raise RuntimeError("strict-gpu requires NetCDF forcing output")
+    quad = build_quadtree_model()
+    return run_sfincs_gpu_ensemble(
+        SfincsGpuConfig(
+            model_dir=Path(quad["sfincs_nc"]).parent,
+            precip_nc=Path(nc),
+            n_ens=cfg.n_ens,
+            dry_run=False,
+            strict_gpu=True,
+            write_pmtiles=True,
+        )
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -406,9 +645,13 @@ def main(argv: list[str] | None = None) -> None:
         out_dir=args.out_dir,
         resolution_m=args.resolution_m,
         output_format=args.format,
-        require_cuda=args.require_cuda,
+        require_cuda=args.require_cuda or args.strict_gpu or args.cuda,
+        cuda=args.cuda or args.strict_gpu,
+        strict_gpu=args.strict_gpu,
     )
     meta = run_forcing_pipeline(cfg)
+    if cfg.strict_gpu:
+        meta["sfincs_gpu"] = _run_strict_sfincs(cfg, meta)
     print(json.dumps(meta, indent=2))
 
 

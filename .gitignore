@@ -91,6 +91,8 @@ __pycache__/
 !/data/raw/terrain/dem_metro_fetch.json
 !/data/raw/terrain/dem_metro_work30m.json
 # dem_usgs_metro.tif (~138 MB ≤10 m mosaic) stays local — regenerate via scripts/fetch_metro_dem.py
+# Official NYC 1-ft integer DEM archive (~3.3 GB) + full extract — local cache only (V8-B2)
+/data/raw/terrain/nyc_1ft_dem/
 !/data/processed/mrms_qpe_metro/
 !/data/processed/mrms_qpe_metro/**
 # Native hourly + cum metro GeoTIFFs are ~1 GB regenerable — keep meta + storm_total + legacy 6h only.
@@ -143,3 +145,8 @@ frontend/dist/
 /data/processed/earth2_forcing/
 /outputs/sfincs_quadtree_v25/
 /outputs/sfincs_gpu_ensemble/
+
+# Earth2Studio / NGC weight caches (never commit model packages)
+.cache/
+.ngc/
+earth2studio_cache/
