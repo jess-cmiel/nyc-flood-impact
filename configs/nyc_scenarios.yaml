@@ -1,0 +1,99 @@
+# Compound flood scenario matrix for nyc-flood-impact / SFINCS susceptibility.
+# Swap Alienware paths under `data_hooks` once the remote GPU workstation is online.
+
+schema_version: "1.0"
+crs: "EPSG:32618"
+study_area: "South Queens / Jamaica Bay (synthetic local fixture)"
+
+depth_tiers_m:
+  nuisance: [0.0, 0.15]
+  disruptive: [0.15, 0.5]
+  severe: [0.5, null]
+
+# Duration above threshold used for disruption scoring (hours). Synthetic
+# fixtures lack a time axis; duration is estimated from hmax / recession rate.
+duration:
+  recession_rate_m_per_h: 0.05
+  threshold_m: 0.15
+
+social_vulnerability:
+  index_field: "svi"
+  weight: 0.35
+
+exposure_weights:
+  buildings: 0.30
+  critical_infrastructure: 0.25
+  transit_entrances: 0.20
+  social_vulnerability: 0.25
+
+scenarios:
+  - id: ida_tidesurge_rp10_pluvial
+    label: "Ida-like + 10-yr surge + pluvial burst"
+    tidal_surge:
+      return_period_yr: 10
+      peak_water_level_m: 1.8
+    pluvial:
+      burst_mm: 75
+      duration_h: 6
+      hyetograph: "chicago_q50"
+    sea_level_rise:
+      baseline: "NYC_2020s"
+      rise_m: 0.15
+    infiltration:
+      method: "spatial_curve_number"
+      default_cn: 85
+      spatial_layer: null  # TODO: plug NYC soils / landcover GPKG
+    sfincs_map: "tests/fixtures/cpu_baseline/sfincs_map.nc"
+
+  - id: ida_tidesurge_rp100_slr2050
+    label: "Ida-like + 100-yr surge + SLR 2050"
+    tidal_surge:
+      return_period_yr: 100
+      peak_water_level_m: 2.6
+    pluvial:
+      burst_mm: 100
+      duration_h: 6
+      hyetograph: "chicago_q50"
+    sea_level_rise:
+      baseline: "NYC_2050s_mid"
+      rise_m: 0.40
+    infiltration:
+      method: "spatial_curve_number"
+      default_cn: 88
+      spatial_layer: null
+    sfincs_map: "tests/fixtures/gpu_candidate/sfincs_map.nc"
+
+  - id: nuisance_pluvial_only
+    label: "Nuisance pluvial (no surge)"
+    tidal_surge:
+      return_period_yr: 1
+      peak_water_level_m: 0.3
+    pluvial:
+      burst_mm: 40
+      duration_h: 3
+      hyetograph: "uniform"
+    sea_level_rise:
+      baseline: "NYC_2020s"
+      rise_m: 0.0
+    infiltration:
+      method: "constant"
+      default_cn: 80
+      spatial_layer: null
+    sfincs_map: "tests/fixtures/cpu_baseline/sfincs_map.nc"
+
+data_hooks:
+  # TODO: replace with Alienware absolute paths when the workstation is online
+  alienware_sfincs_maps:
+    cpu_reference: "/mnt/alienware/sfincs/runs/cpu_baseline/sfincs_map.nc"
+    gpu_candidate: "/mnt/alienware/sfincs/runs/gpu_candidate/sfincs_map.nc"
+  nyc_open_data:
+    buildings: "TODO: NYC Building Footprints GeoPackage"
+    critical_infrastructure: "TODO: NYC critical facilities / OEM GPKG"
+    subway_entrances: "TODO: MTA subway entrances GeoJSON / GPKG"
+    census_svi: "TODO: CDC/ATSDR SVI by census tract GPKG"
+  local_fixtures:
+    dem: "tests/fixtures/subgrid_dem.tif"
+    buildings: "tests/fixtures/vectors/buildings.geojson"
+    critical_infrastructure: "tests/fixtures/vectors/critical_infrastructure.geojson"
+    transit_entrances: "tests/fixtures/vectors/transit_entrances.geojson"
+    census_tracts: "tests/fixtures/vectors/census_tracts.geojson"
