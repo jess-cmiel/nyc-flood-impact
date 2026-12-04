@@ -1,0 +1,218 @@
+{
+  "product": "flood_risk_research_prototype",
+  "official_nws": false,
+  "decision_grade": false,
+  "enterprise": false,
+  "hens": false,
+  "honesty": "Depth\u00d7asset counts from research inundation (pysheds) \u00d7 OSM/demo exposure. NOT official NWS thresholds. NOT decision-grade infrastructure guidance.",
+  "scenario": {
+    "id": "ida_mrms_citywide",
+    "label": "Ida \u00b7 MRMS QPE \u00b7 NYC metro / citywide (research)",
+    "case_study": "Hurricane Ida remnants 2021-09-01",
+    "forcing": "mrms_qpe_ida",
+    "inundation_engine": "pysheds_hand_bathtub_v2",
+    "extent_id": "citywide",
+    "max_depth_m": 0.15213757753372192,
+    "wet_fraction": 0.16771862139917695
+  },
+  "depth_bands_m": [
+    {
+      "id": "ponding",
+      "label": "Ponding \u22653 cm",
+      "min_m": 0.03,
+      "max_m": 0.08
+    },
+    {
+      "id": "deep_ponding",
+      "label": "Deep ponding \u22658 cm",
+      "min_m": 0.08,
+      "max_m": 0.15
+    },
+    {
+      "id": "hazard",
+      "label": "Hazard ponding \u226515 cm",
+      "min_m": 0.15,
+      "max_m": null
+    }
+  ],
+  "totals": {
+    "roads": 2200,
+    "stations": 309,
+    "facilities": 26
+  },
+  "wet_assets": {
+    "roads": 428,
+    "stations": 304,
+    "facilities": 15
+  },
+  "max_depth_on_asset_m": {
+    "roads": 0.13832485675811768,
+    "stations": 0.13607600331306458,
+    "facilities": 0.12651056051254272
+  },
+  "table": [
+    {
+      "band": "ponding",
+      "label": "Ponding \u22653 cm",
+      "min_m": 0.03,
+      "max_m": 0.08,
+      "roads": 79,
+      "stations": 30,
+      "facilities": 2
+    },
+    {
+      "band": "deep_ponding",
+      "label": "Deep ponding \u22658 cm",
+      "min_m": 0.08,
+      "max_m": 0.15,
+      "roads": 349,
+      "stations": 274,
+      "facilities": 13
+    },
+    {
+      "band": "hazard",
+      "label": "Hazard ponding \u226515 cm",
+      "min_m": 0.15,
+      "max_m": null,
+      "roads": 0,
+      "stations": 0,
+      "facilities": 0
+    }
+  ],
+  "extent_id": "citywide",
+  "depth_tif": "/home/jesscmiel/projects/nyc-flood-impact/data/processed/inundation/depth_citywide_mrms_qpe_ida_storm_total_m.tif",
+  "exposure_gpkg": "exposure_citywide.gpkg",
+  "exposure_intersects": {
+    "gpkg": "/home/jesscmiel/projects/nyc-flood-impact/figures/product_assets/exposure_citywide.gpkg",
+    "depth_tif": "/home/jesscmiel/projects/nyc-flood-impact/data/processed/inundation/depth_citywide_mrms_qpe_ida_storm_total_m.tif",
+    "layers": {
+      "roads": {
+        "n": 2200,
+        "wet": 428,
+        "max_depth_m": 0.13832485675811768,
+        "mean_wet_m": 0.09953794914741661,
+        "band_counts": {
+          "ponding": 79,
+          "deep_ponding": 349,
+          "hazard": 0
+        }
+      },
+      "stations": {
+        "n": 309,
+        "wet": 304,
+        "max_depth_m": 0.13607600331306458,
+        "mean_wet_m": 0.09972239023466643,
+        "band_counts": {
+          "ponding": 30,
+          "deep_ponding": 274,
+          "hazard": 0
+        }
+      },
+      "facilities": {
+        "n": 26,
+        "wet": 15,
+        "max_depth_m": 0.12651056051254272,
+        "mean_wet_m": 0.09409758895635605,
+        "band_counts": {
+          "ponding": 2,
+          "deep_ponding": 13,
+          "hazard": 0
+        }
+      }
+    }
+  },
+  "nested_case_studies": {
+    "south_queens": "risk_depth_assets_south_queens.json"
+  },
+  "hazard_catalog": "hazard_catalog.json",
+  "engine_spike": {
+    "conclusion": "SFINCS/LISFLOOD-FP blocked without native binaries. MVP inundation remains improved pysheds HAND/bathtub.",
+    "probes": [
+      {
+        "name": "LISFLOOD-FP",
+        "installable": false,
+        "runnable": false,
+        "detail": "No pip package; no lisflood binary on PATH. Needs compiled LISFLOOD-FP."
+      },
+      {
+        "name": "SFINCS",
+        "installable": true,
+        "runnable": false,
+        "detail": "hydromt-sfincs importable (model builder). No sfincs executable on PATH / release assets \u2014 cannot run simulation."
+      },
+      {
+        "name": "pysheds",
+        "installable": true,
+        "runnable": true,
+        "detail": "HAND + bathtub research inundation (fallback / MVP engine)."
+      }
+    ]
+  },
+  "citywide_inundation": {
+    "borough_id": "citywide",
+    "forcing_id": "mrms_qpe_ida",
+    "engine": "pysheds_hand_bathtub_v2",
+    "official_nws": false,
+    "decision_grade": false,
+    "enterprise": false,
+    "hens": false,
+    "runoff_coeff": 0.75,
+    "bounds": {
+      "xmin": -74.28,
+      "ymin": 40.48,
+      "xmax": -73.68,
+      "ymax": 40.93
+    },
+    "shape": [
+      540,
+      720
+    ],
+    "max_m": 0.15213757753372192,
+    "mean_wet_m": 0.09220906347036362,
+    "wet_fraction": 0.16771862139917695,
+    "tif": "/home/jesscmiel/projects/nyc-flood-impact/data/processed/inundation/depth_citywide_mrms_qpe_ida_storm_total_m.tif",
+    "png": "depth_citywide_mrms_qpe_ida_storm_total_m.png",
+    "honesty": "Research borough spike (pysheds). NOT official NWS. SFINCS/LISFLOOD-FP blocked without binaries."
+  },
+  "disruption_score": {
+    "roads_wet_fraction": 0.19454545454545455,
+    "stations_wet_fraction": 0.9838187702265372,
+    "facilities_wet_fraction": 0.5769230769230769,
+    "note": "Simple wet-asset fractions \u2014 research screening only."
+  },
+  "return_period": {
+    "file": "risk_return_period_placeholders.json",
+    "event_placeholder": {
+      "min_mm": 150,
+      "max_mm": 200,
+      "rp_years": 50,
+      "label": "~50-yr class (placeholder)"
+    },
+    "p99_precip_mm": 175.97085464477544,
+    "era5_status": "hook",
+    "honesty": "Return-period values are research placeholders for UI/scenario cards. ERA5 remains a hook until CDS fetch is configured."
+  },
+  "scenario_card": {
+    "title": "Ida \u00b7 MRMS QPE \u00b7 NYC metro / citywide (research)",
+    "extent": "citywide",
+    "max_depth_m": 0.15213757753372192,
+    "wet_assets": {
+      "roads": 428,
+      "stations": 304,
+      "facilities": 15
+    },
+    "disruption_score": {
+      "roads_wet_fraction": 0.19454545454545455,
+      "stations_wet_fraction": 0.9838187702265372,
+      "facilities_wet_fraction": 0.5769230769230769,
+      "note": "Simple wet-asset fractions \u2014 research screening only."
+    },
+    "return_period_placeholder": {
+      "min_mm": 150,
+      "max_mm": 200,
+      "rp_years": 50,
+      "label": "~50-yr class (placeholder)"
+    },
+    "confidence": "low \u2014 research prototype, uncalibrated RP placeholder, pysheds depth"
+  }
+}
