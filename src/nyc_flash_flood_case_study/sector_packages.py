@@ -238,10 +238,51 @@ def shared_spine_capabilities() -> list[str]:
         "311 triage + FloodNet/Cosmos evidence",
         "Agentic OpsBrief with citations",
         "Role skins + guided stories",
+        "Multi-sector package skins",
     ]
 
 
+PACKAGING_EXTRAS: tuple[dict[str, str], ...] = (
+    {
+        "id": "white_label_story",
+        "title": "White-label story player",
+        "unlocks": "Agency or REIT brand on guided Ida/future-storm tours.",
+    },
+    {
+        "id": "portfolio_ingest",
+        "title": "Portfolio CSV / API ingest",
+        "unlocks": "Drop policy or property IDs; return watchlists and dossiers.",
+    },
+    {
+        "id": "lineage_pdf",
+        "title": "Audit / lineage PDF",
+        "unlocks": "Every χ and triage score cites inputs for model committees.",
+    },
+    {
+        "id": "sla_tiers",
+        "title": "SLA tiers",
+        "unlocks": "Research replay vs near-real-time prep (nowcast latency, retention).",
+    },
+    {
+        "id": "partner_channels",
+        "title": "Partner channels",
+        "unlocks": "NVIDIA ecosystem, brokers, systems integrators for EOC GIS.",
+    },
+    {
+        "id": "ar_field_kit",
+        "title": "AR field kit add-on",
+        "unlocks": "Phone AR street overlay for OEM/field and community meetings.",
+    },
+    {
+        "id": "xr_drill_pack",
+        "title": "XR drill pack",
+        "unlocks": "Tabletop/evacuation rehearsal scenes for EOC training.",
+    },
+)
+
+
 __all__ = [
+    "PACKAGING_EXTRAS",
     "SECTOR_PACKAGES",
     "SectorId",
     "SectorPackage",

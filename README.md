@@ -9,7 +9,8 @@ upstream contribution to [NVIDIA/earth2studio](https://github.com/NVIDIA/earth2s
 **Product architecture:** see [`docs/PRODUCT_ARCHITECTURE.md`](docs/PRODUCT_ARCHITECTURE.md)
 for the layered system design, susceptibility factor model, Earth-2 short-horizon ladder
 (StormScope → FCN3/SFNO → CorrDiff), Learn↔Prep pivot, map⇄digital-twin, interventions,
-311 triage, Cosmos 3, agentic ops, UX engagement, and NVIDIA stack convergence.
+311 triage, Cosmos 3, agentic ops, UX engagement, multi-sector packages, innovation backlog
+(AR/XR, compound flood, community co-design, SAR), and NVIDIA stack convergence.
 
 ## What this is / is not
 

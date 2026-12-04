@@ -14,7 +14,12 @@ from nyc_flash_flood_case_study.reports_311 import (
     build_triage_queue,
     triage_report,
 )
+from nyc_flash_flood_case_study.innovation_backlog import (
+    INNOVATION_BACKLOG,
+    new_research_ideas,
+)
 from nyc_flash_flood_case_study.sector_packages import (
+    PACKAGING_EXTRAS,
     SECTOR_PACKAGES,
     get_package,
     pitch_sheet,
@@ -252,3 +257,10 @@ def test_sector_packages_cover_core_verticals():
     assert "Learn ↔ Prep" in " ".join(shared_spine_capabilities()) or any(
         "Learn" in item for item in shared_spine_capabilities()
     )
+    assert {extra["id"] for extra in PACKAGING_EXTRAS} >= {"white_label_story", "ar_field_kit"}
+
+
+def test_innovation_backlog_includes_new_research():
+    assert len(INNOVATION_BACKLOG) >= 10
+    new_ids = {idea.idea_id for idea in new_research_ideas()}
+    assert new_ids >= {"ar_street_overlay", "compound_flood", "community_codesign", "sar_water_extent"}

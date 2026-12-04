@@ -4,9 +4,10 @@ Research prototype for **event-conditional urban flood susceptibility** over Sou
 Jamaica Bay, powered by NVIDIA Earth-2 forecasts and city open data.
 
 This document defines the product thesis, layered architecture, susceptibility model,
-digital twin + intervention loop, Cosmos 3 perception, agentic operations, NVIDIA stack
-convergence, and UX principles. It is the target architecture; the Ida v0 map and current
-Python package are the first vertical slice.
+Earth-2 short-horizon ladder, Learn↔Prep pivot, digital twin + intervention loop, Cosmos 3
+perception, 311 triage, agentic operations, UX engagement, multi-sector packaging, NVIDIA
+stack convergence, and an innovation backlog. It is the target architecture; the Ida v0 map
+and current Python package are the first vertical slice.
 
 ---
 
@@ -51,6 +52,8 @@ uncertainty, and useful enough to prioritize roads, transit, and drainage respon
    CorrDiff km-scale → χ / triage / staging (not only a single FCN+AFNO path).
 10. **NVIDIA stack convergence as product spine** — Earth2Studio + CorrDiff + PhysicsNeMo +
    Cosmos 3 + NIM + Omniverse + cuOpt, not a one-off research notebook.
+11. **Multi-sector packaging** — one spine, vertical skins for gov planning, emergency
+   response, real estate, insurance, transit/utilities, and lending (§15).
 
 **What this is not.** Operational NWS flood warning, calibrated inundation depth, insurance
 pricing, or autonomous emergency alerting. Outputs are relative indices, exploratory impact
@@ -553,6 +556,51 @@ Reuse the intervention loop for **capital planning**: permanent GI / conveyance 
 against HENS counterfactual seasons; score equity-weighted risk reduction — Earth-2 planning
 mode as a municipal studio, not only a storm dashboard.
 
+### 10.11 Phone AR street overlay (high — new research)
+
+Field crews and community meetings point a phone at the canyon and see χ / ponding proxies /
+PrepPriors as AR “ghosts” (JaxTwin-style living-shoreline AR adapted to flash-flood streets).
+Hooks: Omniverse mobile / AR export of SceneState; optional Cosmos depth cues.
+
+### 10.12 XR tabletop & evacuation rehearsal (medium — new research)
+
+EOC drills and public VR walkthroughs of Ida-like pulses with optional agent-based evacuation
+flows (RIVERS / RESIST patterns). Same twin SceneState; add drill mode + crowd/egress overlays.
+
+### 10.13 Community co-design values layer (high — new research)
+
+Residents mark what to protect and rank intervention preferences (CHORUS-style). Especially
+relevant for Jamaica Bay partner ecosystems. Feeds equity weights and CIP prioritization —
+not only expert χ.
+
+### 10.14 Compound flood modes (high — new research)
+
+Extend beyond pluvial-only forcing to coincident **tide / surge / backwater** so coastal
+Queens events are not rain-only. Earth-2 atmospheres + coastal boundary conditions into
+SWMM / 2D / χ factors.
+
+### 10.15 Sentinel-1 / SAR water-extent corroboration (medium — new research)
+
+Cloudy-weather and post-event water footprints from SAR to validate hotspots and support
+insurance/gov validation packs alongside MRMS and FloodNet.
+
+### 10.16 Continuous after-action scorecard (medium — new research)
+
+Each storm auto-runs Learn mode: predicted vs FloodNet/311/Cosmos, intervention Δ, equity
+gaps. Agent drafts a scorecard PDF — trust, lineage, and sales artifact in one.
+
+### 10.17 Federated multi-city recipe packs (exploratory — new research)
+
+Swap NYC recipes (bbox, DEM, 311-like feeds, CorrDiff domain) for other cities without
+forking the spine — white-label municipal expansion.
+
+### 10.18 Nature-based solution design sandbox (medium — new research)
+
+Place wetlands, bioswales, living edges in twin/AR; compare cost, Δχ, and co-benefits
+(heat / carbon proxies) for planners and developers.
+
+Structured backlog with sector tags: `innovation_backlog.py`.
+
 ---
 
 ## 11. UX architecture
@@ -655,6 +703,7 @@ Contracts: `ux_engagement.py` (`GuidedStory`, `VisualPreset`, `RoleWorkspace`, e
 | `earth2_horizons.py` | Earth-2 forecast ladder + FailureSignature / PrepPrior contracts |
 | `ux_engagement.py` | Guided stories, visual presets, role skins |
 | `sector_packages.py` | Multi-sector GTM packages (gov, OEM, RE, insurance, …) |
+| `innovation_backlog.py` | Prioritized innovation backlog (incl. AR/XR, compound flood, SAR, co-design) |
 
 Contract modules define stable data shapes now; runtime Omniverse / Cosmos / LLM / FloodNet
 wiring is staged on the roadmap.
@@ -734,8 +783,12 @@ Full pitch sheets, API hooks, and compliance blurbs: `sector_packages.py`.
 
 ### 15.5 Packaging extras that unlock sales
 
+Encoded in `sector_packages.PACKAGING_EXTRAS`:
+
 - **White-label story player** — agency or REIT brand on guided Ida/future-storm tours.  
 - **Portfolio CSV / API ingest** — drop policy or property IDs; get watchlists back.  
 - **Audit / lineage PDF** — every χ and triage score cites inputs (model committees love this).  
 - **SLA tiers** — research replay vs near-real-time prep (nowcast latency, camera retention).  
-- **Partner channels** — Earth-2/NVIDIA ecosystem, brokers, systems integrators for EOC GIS.
+- **Partner channels** — Earth-2/NVIDIA ecosystem, brokers, systems integrators for EOC GIS.  
+- **AR field kit** — phone AR street overlay for OEM/field and community meetings (§10.11).  
+- **XR drill pack** — tabletop / evacuation rehearsal scenes for EOC training (§10.12).
