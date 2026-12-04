@@ -2,8 +2,10 @@
 # Swap Alienware paths under `data_hooks` once the remote GPU workstation is online.
 
 schema_version: "1.0"
+# Synthetic SFINCS fixtures remain in UTM 18N; staged NYC Open Data layers use domain_crs.
 crs: "EPSG:32618"
-study_area: "South Queens / Jamaica Bay (synthetic local fixture)"
+domain_crs: "EPSG:2263"
+study_area: "South Queens / Jamaica Bay (synthetic) + Lower Manhattan/Gowanus/Red Hook (NYC Open Data)"
 
 depth_tiers_m:
   nuisance: [0.0, 0.15]
@@ -17,6 +19,7 @@ duration:
   threshold_m: 0.15
 
 social_vulnerability:
+  # Prefer normalized alias `svi`; real NYC layers also carry `RPL_THEMES` (0–1).
   index_field: "svi"
   weight: 0.35
 
@@ -87,10 +90,12 @@ data_hooks:
     cpu_reference: "/mnt/alienware/sfincs/runs/cpu_baseline/sfincs_map.nc"
     gpu_candidate: "/mnt/alienware/sfincs/runs/gpu_candidate/sfincs_map.nc"
   nyc_open_data:
-    buildings: "TODO: NYC Building Footprints GeoPackage"
-    critical_infrastructure: "TODO: NYC critical facilities / OEM GPKG"
-    subway_entrances: "TODO: MTA subway entrances GeoJSON / GPKG"
-    census_svi: "TODO: CDC/ATSDR SVI by census tract GPKG"
+    # Staged by: python scripts/fetch_nyc_exposure.py --quick|--full
+    buildings: "data/exposure/nyc_building_footprints.gpkg"
+    critical_infrastructure: "data/exposure/nyc_critical_facilities.gpkg"
+    subway_entrances: "data/exposure/mta_subway_entrances.gpkg"
+    census_svi: "data/exposure/nyc_census_tracts_svi.gpkg"
+  # Synthetic fallback used when NYC Open Data GeoPackages are absent.
   local_fixtures:
     dem: "tests/fixtures/subgrid_dem.tif"
     buildings: "tests/fixtures/vectors/buildings.geojson"

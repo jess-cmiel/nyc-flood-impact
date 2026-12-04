@@ -9,11 +9,15 @@ __pycache__/
 # Large / regenerable local caches
 /data/raw/
 /data/processed/
+/data/exposure/
+/data/exposure/**
 /outputs/
 /data/forecasts/earth2_precip_*.nc
 /data/raw/rainfall/mrms_qpe_01h/
 /data/raw/rainfall/mrms_event/
 /data/raw/infrastructure/
+*.gpkg
+!tests/fixtures/**/*.gpkg
 
 # SFINCS pipeline local exports (fixtures under tests/fixtures are kept)
 *.tmp.tif
