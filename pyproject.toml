@@ -43,11 +43,13 @@ earth2 = []
 swmm = ["pyswmm>=2.1"]
 sfincs = ["hydromt-sfincs>=1.1"]
 test = ["pytest>=8"]
+viz = ["nbformat>=5.10", "nbclient>=0.10", "jupyter>=1.1"]
 
 [project.scripts]
 sfincs-cloud-export = "export.cloud_native_export:main"
 sfincs-compare-runs = "validation.compare_runs:main"
 nyc-susceptibility = "impact.nyc_susceptibility:main"
+flood-map-preview = "viz.map_preview:main"
 
 [project.urls]
 Repository = "https://github.com/jess-cmiel/nyc-flood-impact"
