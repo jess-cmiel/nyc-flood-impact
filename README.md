@@ -7,8 +7,9 @@ Standalone prototype for an Earth-2–powered NYC flood-impact map, starting fro
 upstream contribution to [NVIDIA/earth2studio](https://github.com/NVIDIA/earth2studio).
 
 **Product architecture:** see [`docs/PRODUCT_ARCHITECTURE.md`](docs/PRODUCT_ARCHITECTURE.md)
-for the layered system design, susceptibility factor model, NVIDIA stack convergence
-(Earth2Studio, CorrDiff, PhysicsNeMo, NIM, Omniverse, cuOpt), and UX north star.
+for the layered system design, susceptibility factor model, map⇄digital-twin pivot,
+intervention re-sim loop, Cosmos 3 camera corroboration, agentic ops briefs, and NVIDIA
+stack convergence (Earth2Studio, CorrDiff, PhysicsNeMo, Cosmos 3, NIM, Omniverse, cuOpt).
 
 ## What this is / is not
 
