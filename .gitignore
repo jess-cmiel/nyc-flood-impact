@@ -129,3 +129,6 @@ outputs/strata_sfincs_spike/
 
 # Local agent quarantine (empty layers / scratch)
 .local_quarantine/
+
+# Staged USGS terrain (Block A/B local only — never commit raw tiles)
+data/source/
