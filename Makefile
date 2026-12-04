@@ -4,7 +4,8 @@ ACTIVATE = . $(VENV)/bin/activate
 export PYTHONPATH := .
 
 help:
-	@echo "Available targets: setup, install, demo, fixtures, sfincs-pipeline, test, clean"
+	@echo "Available targets: setup, install, demo, fixtures, sfincs-pipeline,"
+	@echo "  fetch-nyc-exposure-quick, fetch-nyc-exposure-full, preview-map, test, clean"
 
 setup:
 	$(PYTHON) -m venv $(VENV)
@@ -39,8 +40,21 @@ sfincs-pipeline: fixtures
 		--hmax-cog outputs/cpu_baseline/hmax_cog.tif \
 		--out-dir outputs/impact
 
+fetch-nyc-exposure-quick:
+	$(ACTIVATE) && python scripts/fetch_nyc_exposure.py --quick --force
+
+fetch-nyc-exposure-full:
+	$(ACTIVATE) && python scripts/fetch_nyc_exposure.py --full --force
+
+preview-map:
+	$(ACTIVATE) && python -m src.viz.map_preview \
+		--cog outputs/cpu_baseline/hmax_cog.tif \
+		--susceptibility outputs/impact/tract_susceptibility_ida_tidesurge_rp10_pluvial.geojson \
+		--validation-report outputs/validation/validation_report.json \
+		--out outputs/viz/flood_susceptibility_preview.html
+
 test:
 	$(ACTIVATE) && python -m pytest tests/ -v
 
 clean:
-	rm -rf $(VENV) data/processed data/raw figures outputs
+	rm -rf $(VENV) data/processed data/raw data/exposure figures outputs

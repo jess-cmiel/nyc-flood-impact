@@ -172,6 +172,10 @@ def composite_tract_scores(
     weights = cfg.get("exposure_weights", {})
     svi_weight = float(cfg.get("social_vulnerability", {}).get("weight", 0.35))
     svi_field = cfg.get("social_vulnerability", {}).get("index_field", "svi")
+    if svi_field not in tracts.columns and "RPL_THEMES" in tracts.columns:
+        svi_field = "RPL_THEMES"
+    if svi_field not in tracts.columns and "svi" in tracts.columns:
+        svi_field = "svi"
 
     # Spatial join point/polygon exposures into tracts
     tract_geom = tracts[["geometry"]].copy()
@@ -219,6 +223,61 @@ def composite_tract_scores(
     return tracts
 
 
+def _resolve_path(value: str | Path, root: Path | None = None) -> Path:
+    path = Path(value)
+    if path.is_absolute():
+        return path
+    # Prefer CWD, then repo root (parent of configs/)
+    if path.exists():
+        return path.resolve()
+    if root is not None:
+        candidate = (root / path).resolve()
+        if candidate.exists():
+            return candidate
+    return path
+
+
+def resolve_vector_paths(cfg: dict[str, Any], *, root: Path | None = None) -> dict[str, Path]:
+    """Prefer staged NYC Open Data GeoPackages; fall back to synthetic fixtures."""
+    hooks = cfg.get("data_hooks", {}) or {}
+    open_data = hooks.get("nyc_open_data", {}) or {}
+    fixtures = hooks.get("local_fixtures", {}) or {}
+    root = root or Path.cwd()
+
+    # Map config keys → scorer layer names
+    open_map = {
+        "buildings": "buildings",
+        "critical_infrastructure": "critical_infrastructure",
+        "subway_entrances": "transit_entrances",
+        "census_svi": "census_tracts",
+    }
+    fixture_keys = {
+        "buildings",
+        "critical_infrastructure",
+        "transit_entrances",
+        "census_tracts",
+    }
+
+    paths: dict[str, Path] = {}
+    for src_key, layer_name in open_map.items():
+        candidate = open_data.get(src_key)
+        if not candidate:
+            continue
+        resolved = _resolve_path(candidate, root)
+        if resolved.exists():
+            paths[layer_name] = resolved
+
+    for key in fixture_keys:
+        if key in paths:
+            continue
+        candidate = fixtures.get(key)
+        if not candidate:
+            continue
+        resolved = _resolve_path(candidate, root)
+        if resolved.exists():
+            paths[key] = resolved
+    return paths
+
 def score_scenario(
     cfg: dict[str, Any],
     scenario_id: str,
@@ -227,12 +286,7 @@ def score_scenario(
 ) -> dict[str, Any]:
     scenario = get_scenario(cfg, scenario_id)
     if vector_paths is None:
-        fixtures = cfg.get("data_hooks", {}).get("local_fixtures", {})
-        vector_paths = {
-            k: Path(v)
-            for k, v in fixtures.items()
-            if k in {"buildings", "critical_infrastructure", "transit_entrances", "census_tracts"}
-        }
+        vector_paths = resolve_vector_paths(cfg)
 
     exposures = overlay_exposures(hmax_cog, vector_paths, cfg)
     tracts = composite_tract_scores(exposures, cfg)

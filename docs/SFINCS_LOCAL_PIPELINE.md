@@ -49,11 +49,21 @@ PYTHONPATH=. pytest tests/test_sfincs_pipeline_e2e.py -v
 | `src/impact/nyc_susceptibility.py` | Depth tiers + tract susceptibility |
 | `configs/nyc_scenarios.yaml` | Compound surge/pluvial/SLR matrix |
 
+## NYC Open Data exposure layers
+
+```bash
+make fetch-nyc-exposure-quick   # Lower Manhattan / Gowanus / Red Hook subset
+# make fetch-nyc-exposure-full  # citywide (large)
+```
+
+Stages GeoPackages under `data/exposure/` (gitignored) in `domain_crs`
+(`EPSG:2263`). `src.impact.nyc_susceptibility` prefers these over synthetic
+fixtures when present. See `scripts/fetch_nyc_exposure.py`.
+
 ## TODO hooks (Alienware / NYC Open Data)
 
 When the remote workstation is back online, replace paths in
 `configs/nyc_scenarios.yaml` → `data_hooks`:
 
 - `alienware_sfincs_maps.cpu_reference` / `gpu_candidate` → real `sfincs_map.nc`
-- `nyc_open_data.*` → Building Footprints, critical facilities, MTA entrances, SVI GPKG
 - Optional: `pip install -e '.[sfincs]'` for `hydromt_sfincs` downscaling (fallback already works)

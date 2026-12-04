@@ -1,6 +1,6 @@
 """NYC flood susceptibility and impact scoring."""
 
-__all__ = ["score_scenario", "load_scenario_config", "run_susceptibility"]
+__all__ = ["score_scenario", "load_scenario_config", "run_susceptibility", "resolve_vector_paths"]
 
 
 def __getattr__(name: str):
