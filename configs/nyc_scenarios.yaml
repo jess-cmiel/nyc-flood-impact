@@ -84,6 +84,46 @@ scenarios:
       spatial_layer: null
     sfincs_map: "tests/fixtures/cpu_baseline/sfincs_map.nc"
 
+  - id: S06_cloudburst_with_dep_gi
+    label: "Cloudburst with DEP Green Infrastructure counterfactual"
+    tidal_surge:
+      return_period_yr: 5
+      peak_water_level_m: 0.7
+    pluvial:
+      burst_mm: 120
+      duration_h: 3
+      hyetograph: "cloudburst_front_loaded"
+    sea_level_rise:
+      baseline: "NYC_2050s_mid"
+      rise_m: 0.25
+    infiltration:
+      method: "cn_netcdf"
+      amc: "AMC_II"
+      cn_netcdf: "data/static/nyc_infiltration_gi_cn.nc"
+      default_cn: 82
+      spatial_layer: "data/static/nyc_dep_green_infrastructure.gpkg"
+    sfincs_map: "tests/fixtures/cpu_baseline/sfincs_map.nc"
+
+  - id: S07_cloudburst_no_gi_baseline
+    label: "Cloudburst without GI (baseline infiltration)"
+    tidal_surge:
+      return_period_yr: 5
+      peak_water_level_m: 0.7
+    pluvial:
+      burst_mm: 120
+      duration_h: 3
+      hyetograph: "cloudburst_front_loaded"
+    sea_level_rise:
+      baseline: "NYC_2050s_mid"
+      rise_m: 0.25
+    infiltration:
+      method: "cn_netcdf"
+      amc: "AMC_II"
+      cn_netcdf: "data/static/nyc_infiltration_baseline_cn.nc"
+      default_cn: 82
+      spatial_layer: null
+    sfincs_map: "tests/fixtures/cpu_baseline/sfincs_map.nc"
+
 data_hooks:
   # TODO: replace with Alienware absolute paths when the workstation is online
   alienware_sfincs_maps:
@@ -102,3 +142,15 @@ data_hooks:
     critical_infrastructure: "tests/fixtures/vectors/critical_infrastructure.geojson"
     transit_entrances: "tests/fixtures/vectors/transit_entrances.geojson"
     census_tracts: "tests/fixtures/vectors/census_tracts.geojson"
+  validation_data:
+    fvi_tracts: "data/validation/nyc_fvi_tracts.gpkg"
+    flood_reports_311: "data/validation/nyc_311_flood_reports.gpkg"
+    floodnet_sensors: "data/validation/nyc_floodnet_sensors.gpkg"
+  static_data:
+    dep_green_infrastructure: "data/static/nyc_dep_green_infrastructure.gpkg"
+    infiltration_baseline_cn: "data/static/nyc_infiltration_baseline_cn.nc"
+    infiltration_gi_cn: "data/static/nyc_infiltration_gi_cn.nc"
+export_targets:
+  remove_disconnected_flooding: true
+  min_connected_area_m2: 500.0
+  downscale_mode: "zsmax_minus_dem"

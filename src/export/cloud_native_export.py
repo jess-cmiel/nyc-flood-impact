@@ -33,6 +33,8 @@ import numpy as np
 import rasterio
 import xarray as xr
 from rasterio.enums import Resampling
+from scipy.ndimage import label
+import yaml
 
 # Prefer modern zarr via xarray
 try:
@@ -76,6 +78,22 @@ def _spatial_attrs(ds: xr.Dataset, dem_path: Path | None) -> dict[str, Any]:
     return attrs
 
 
+def _load_export_defaults(config_path: Path | None) -> dict[str, Any]:
+    if config_path is None or not config_path.exists():
+        return {
+            "remove_disconnected_flooding": True,
+            "min_connected_area_m2": 500.0,
+            "downscale_mode": "zsmax_minus_dem",
+        }
+    cfg = yaml.safe_load(config_path.read_text()) or {}
+    defaults = cfg.get("export_targets", {}) or {}
+    return {
+        "remove_disconnected_flooding": bool(defaults.get("remove_disconnected_flooding", True)),
+        "min_connected_area_m2": float(defaults.get("min_connected_area_m2", 500.0)),
+        "downscale_mode": str(defaults.get("downscale_mode", "zsmax_minus_dem")),
+    }
+
+
 def export_quadtree_zarr(
     map_path: Path,
     zarr_path: Path,
@@ -83,6 +101,7 @@ def export_quadtree_zarr(
     scenario: str = "default",
     dem_path: Path | None = None,
     append: bool = False,
+    extra_attrs: dict[str, Any] | None = None,
 ) -> Path:
     """Write / append a native unstructured quadtree Zarr store."""
     ds = _open_sfincs_map(map_path)
@@ -115,6 +134,8 @@ def export_quadtree_zarr(
     out.attrs.update(_spatial_attrs(ds, dem_path))
     out.attrs["spatial:n_faces"] = int(nfaces)
     out.attrs["title"] = f"SFINCS quadtree Zarr ({scenario})"
+    if extra_attrs:
+        out.attrs.update(extra_attrs)
 
     # Chunk faces for cloud-friendly reads; keep scenario thin
     encoding = {
@@ -271,6 +292,7 @@ def write_cog(
     *,
     compression: str = "deflate",
     overview_levels: tuple[int, ...] = (2, 4, 8, 16),
+    tags: dict[str, Any] | None = None,
 ) -> Path:
     """Write a Cloud-Optimized GeoTIFF with internal tiles + overviews."""
     out_path = Path(out_path)
@@ -321,6 +343,8 @@ def write_cog(
     with rasterio.open(tmp_path, "w", **cog_profile) as dst:
         dst.write(array.astype(np.float32), 1)
         dst.update_tags(AREA_OR_POINT="Area", TIFFTAG_SOFTWARE="nyc-flood-impact cloud_native_export")
+        if tags:
+            dst.update_tags(**{k: str(v) for k, v in tags.items()})
 
         # Only build overviews that fit
         levels = [lvl for lvl in overview_levels if min(height, width) // lvl >= 1]
@@ -366,15 +390,61 @@ def export_cogs(
     out_dir: Path,
     *,
     compression: str = "deflate",
+    downscale_mode: str = "zsmax_minus_dem",
+    remove_disconnected_flooding: bool = True,
+    min_connected_area_m2: float = 500.0,
 ) -> dict[str, Path]:
     """Downscale and write ``hmax_cog.tif`` / ``zsmax_cog.tif``."""
     arrays, profile = downscale_quadtree_to_raster(map_path, dem_path, ["hmax", "zsmax"])
+    dem = None
+    with rasterio.open(dem_path) as src:
+        dem = src.read(1).astype(np.float32)
+    nodata = profile.get("nodata", -9999.0)
+    valid_dem = np.isfinite(dem) & (dem != nodata)
+
+    if downscale_mode == "zsmax_minus_dem":
+        zs = arrays["zsmax"].astype(np.float32)
+        h = np.maximum(zs - dem, 0.0)
+        h = np.where(valid_dem, h, np.float32(nodata))
+        arrays["hmax"] = h.astype(np.float32)
+
+    removed_cells = 0
+    if remove_disconnected_flooding:
+        h = arrays["hmax"].astype(np.float32)
+        cell_area = abs(float(profile["transform"].a) * float(profile["transform"].e))
+        wet = np.isfinite(h) & (h > 0.05) & valid_dem
+        if wet.any():
+            # Seed from domain boundary wet cells as proxy for connected flow paths.
+            seeds = np.zeros_like(wet, dtype=bool)
+            seeds[0, :] = wet[0, :]
+            seeds[-1, :] = wet[-1, :]
+            seeds[:, 0] = wet[:, 0]
+            seeds[:, -1] = wet[:, -1]
+            labeled, n = label(wet)
+            keep = np.zeros(n + 1, dtype=bool)
+            seed_labels = np.unique(labeled[seeds & (labeled > 0)])
+            keep[seed_labels] = True
+            # keep sufficiently large components even if interior
+            counts = np.bincount(labeled.ravel(), minlength=n + 1)
+            min_cells = int(np.ceil(min_connected_area_m2 / max(cell_area, 1e-6)))
+            large_labels = np.where(counts >= min_cells)[0]
+            keep[large_labels] = True
+            filtered = wet & keep[labeled]
+            removed_cells = int(np.count_nonzero(wet & ~filtered))
+            h = np.where(filtered, h, np.where(valid_dem, 0.0, np.float32(nodata)))
+            arrays["hmax"] = h.astype(np.float32)
+
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
+    provenance_tags = {
+        "disconnected_cells_removed": removed_cells,
+        "downscale_mode": downscale_mode,
+        "min_connected_area_m2": float(min_connected_area_m2),
+    }
     for var, arr in arrays.items():
         path = out_dir / f"{var}_cog.tif"
-        write_cog(arr, profile, path, compression=compression)
+        write_cog(arr, profile, path, compression=compression, tags=provenance_tags)
         paths[var] = path
     return paths
 
@@ -387,6 +457,9 @@ def export_cloud_native(
     scenario: str = "default",
     compression: str = "deflate",
     append_zarr: bool = False,
+    downscale_mode: str = "zsmax_minus_dem",
+    remove_disconnected_flooding: bool = True,
+    min_connected_area_m2: float = 500.0,
 ) -> dict[str, Any]:
     """Full export: Zarr store + hmax/zsmax COGs."""
     out_dir = Path(out_dir)
@@ -398,14 +471,30 @@ def export_cloud_native(
         scenario=scenario,
         dem_path=dem_path,
         append=append_zarr,
+        extra_attrs={
+            "downscale_mode": downscale_mode,
+            "remove_disconnected_flooding": bool(remove_disconnected_flooding),
+            "min_connected_area_m2": float(min_connected_area_m2),
+        },
     )
-    cogs = export_cogs(map_path, dem_path, out_dir, compression=compression)
+    cogs = export_cogs(
+        map_path,
+        dem_path,
+        out_dir,
+        compression=compression,
+        downscale_mode=downscale_mode,
+        remove_disconnected_flooding=remove_disconnected_flooding,
+        min_connected_area_m2=min_connected_area_m2,
+    )
     result = {
         "zarr": str(zarr_path),
         "cogs": {k: str(v) for k, v in cogs.items()},
         "scenario": scenario,
         "map": str(map_path),
         "dem": str(dem_path),
+        "downscale_mode": downscale_mode,
+        "remove_disconnected_flooding": bool(remove_disconnected_flooding),
+        "min_connected_area_m2": float(min_connected_area_m2),
     }
     (out_dir / "export_manifest.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
@@ -487,11 +576,38 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--compression", choices=["deflate", "zstd"], default="deflate")
     p.add_argument("--append-zarr", action="store_true", help="Append scenario into existing Zarr store")
     p.add_argument("--validate", action="store_true", help="Validate outputs after export")
+    p.add_argument(
+        "--downscale-mode",
+        choices=["zsmax_minus_dem", "direct_hmax"],
+        default=None,
+        help="Use smooth zsmax-minus-dem downscaling or direct hmax rasterization",
+    )
+    p.add_argument(
+        "--remove-disconnected-flooding",
+        dest="remove_disconnected_flooding",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Remove disconnected micro-puddle artifacts from hmax raster",
+    )
+    p.add_argument("--min-connected-area-m2", type=float, default=None)
+    p.add_argument("--config", type=Path, default=Path("configs/nyc_scenarios.yaml"))
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    defaults = _load_export_defaults(args.config)
+    downscale_mode = args.downscale_mode or defaults["downscale_mode"]
+    remove_disconnected = (
+        bool(defaults["remove_disconnected_flooding"])
+        if args.remove_disconnected_flooding is None
+        else bool(args.remove_disconnected_flooding)
+    )
+    min_connected = (
+        float(defaults["min_connected_area_m2"])
+        if args.min_connected_area_m2 is None
+        else float(args.min_connected_area_m2)
+    )
     result = export_cloud_native(
         args.map,
         args.dem,
@@ -499,6 +615,9 @@ def main(argv: list[str] | None = None) -> int:
         scenario=args.scenario,
         compression=args.compression,
         append_zarr=args.append_zarr,
+        downscale_mode=downscale_mode,
+        remove_disconnected_flooding=remove_disconnected,
+        min_connected_area_m2=min_connected,
     )
     print(json.dumps(result, indent=2))
     if args.validate:

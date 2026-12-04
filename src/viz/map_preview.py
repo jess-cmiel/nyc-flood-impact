@@ -157,6 +157,8 @@ def create_preview_map(
     subway_path: Path | None = None,
     critical_path: Path | None = None,
     validation_report: Path | None = None,
+    fvi_blindspot_path: Path | None = None,
+    dep_gi_path: Path | None = None,
     out_html: Path,
 ) -> Path:
     image_uri, bounds, colormap = _rgba_overlay_from_cog(cog_path)
@@ -236,6 +238,57 @@ def create_preview_map(
     add_asset_markers(subway, "Exposed Subway Entrances", "feature_id")
     add_asset_markers(critical, "Critical Facilities", "feature_id")
 
+    if fvi_blindspot_path and fvi_blindspot_path.exists():
+        blind = gpd.read_file(fvi_blindspot_path).to_crs(4326)
+        colors = {
+            "Coastal + Pluvial Compound Hotspot": "#8e0152",
+            "Inland Pluvial Blind-Spot": "#de77ae",
+            "Coastal Surge Legacy Zone": "#80cdc1",
+            "Low Compound Risk": "#1b7837",
+        }
+        folium.GeoJson(
+            blind,
+            name="MOCEJ FVI Blind-Spot Quadrants",
+            show=False,
+            style_function=lambda f: {
+                "fillColor": colors.get(f["properties"].get("blindspot_quadrant"), "#999999"),
+                "fillOpacity": 0.35,
+                "color": "#333",
+                "weight": 0.7,
+            },
+            tooltip=folium.GeoJsonTooltip(
+                fields=["feature_id", "blindspot_quadrant", "surge_fvi", "susceptibility_score"],
+                aliases=["Tract GEOID", "Blind-spot quadrant", "Surge FVI", "SFINCS susceptibility"],
+                localize=True,
+                sticky=False,
+            ),
+        ).add_to(m)
+
+    if dep_gi_path and dep_gi_path.exists():
+        gi = gpd.read_file(dep_gi_path).to_crs(4326)
+        group = folium.FeatureGroup(name="DEP Green Infrastructure", show=False)
+        for _, row in gi.iterrows():
+            geom = row.geometry
+            if geom is None or geom.is_empty:
+                continue
+            pt = geom if geom.geom_type == "Point" else geom.centroid
+            popup = (
+                f"<b>DEP GI</b><br>"
+                f"ID: {row.get('asset_id', '')}<br>"
+                f"Type: {row.get('gi_type', '')}<br>"
+                f"Status: {row.get('status_norm', row.get('status', ''))}"
+            )
+            folium.CircleMarker(
+                [pt.y, pt.x],
+                radius=4,
+                color="#2ca25f",
+                fill=True,
+                fill_color="#2ca25f",
+                fill_opacity=0.9,
+                popup=popup,
+            ).add_to(group)
+        group.add_to(m)
+
     # Add CPU/GPU diagnostics layer when report exists
     if validation_report and validation_report.exists():
         rep = json.loads(validation_report.read_text())
@@ -313,6 +366,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("outputs/viz/flood_susceptibility_preview.html"),
     )
+    p.add_argument("--fvi-blindspot", type=Path, default=Path("outputs/validation/fvi_blindspot_tracts.gpkg"))
+    p.add_argument("--dep-gi", type=Path, default=Path("data/static/nyc_dep_green_infrastructure.gpkg"))
     return p
 
 
@@ -325,6 +380,8 @@ def main(argv: list[str] | None = None) -> int:
         subway_path=args.subway,
         critical_path=args.critical,
         validation_report=args.validation_report,
+        fvi_blindspot_path=args.fvi_blindspot,
+        dep_gi_path=args.dep_gi,
         out_html=args.out,
     )
     print(json.dumps({"html": str(out)}, indent=2))

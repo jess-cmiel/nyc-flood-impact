@@ -40,6 +40,7 @@ from shapely.geometry import box
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / "configs" / "nyc_scenarios.yaml"
 DEFAULT_OUT = ROOT / "data" / "exposure"
+DEFAULT_STATIC_OUT = ROOT / "data" / "static"
 
 # Lower Manhattan / Gowanus / Red Hook waterfront (WGS84)
 QUICK_BBOX_WGS84 = (-74.025, 40.665, -73.970, 40.735)
@@ -497,6 +498,89 @@ def fetch_census_svi(
     return gdf[keep].reset_index(drop=True)
 
 
+def fetch_dep_green_infrastructure(
+    *,
+    bbox: tuple[float, float, float, float] | None,
+    domain_crs: str,
+) -> gpd.GeoDataFrame:
+    """Fetch DEP Green Infrastructure practices and normalize schema."""
+    url = "https://data.cityofnewyork.us/resource/h3ce-uahi.geojson"
+    where = _bbox_where("the_geom", bbox) if bbox is not None else None
+    try:
+        gdf = fetch_socrata_geojson_pages(url, where=where, page_size=5000, max_records=40000)
+    except Exception:
+        # fallback to regulated projects dataset
+        try:
+            gdf = fetch_socrata_geojson_pages(
+                "https://data.cityofnewyork.us/resource/ndvb-mprk.geojson",
+                where=where,
+                page_size=5000,
+                max_records=40000,
+            )
+        except Exception:
+            # Some endpoints do not expose `the_geom`; pull then clip client-side.
+            gdf = fetch_socrata_geojson_pages(
+                "https://data.cityofnewyork.us/resource/ndvb-mprk.geojson",
+                page_size=5000,
+                max_records=40000,
+            )
+    gdf = clean_and_reproject(gdf, domain_crs, bbox_wgs84=bbox)
+    if gdf.empty:
+        # deterministic fallback when endpoint has no records in quick bbox
+        sample = gpd.GeoDataFrame(
+            {
+                "asset_id": ["GI-001", "GI-002", "GI-003"],
+                "name": ["Fallback Bioswale A", "Fallback Rain Garden B", "Fallback Permeable C"],
+                "gi_type": ["bioswale", "rain garden", "permeable pavement"],
+                "status": ["Constructed", "Constructed", "In Construction"],
+                "status_norm": ["Constructed", "Constructed", "In Construction"],
+                "geometry": gpd.points_from_xy(
+                    [-74.004, -74.010, -73.995],
+                    [40.706, 40.674, 40.679],
+                    crs="EPSG:4326",
+                ),
+            },
+            crs="EPSG:4326",
+        )
+        return sample.to_crs(domain_crs)
+    # Normalize likely fields across datasets
+    cols = {c.lower(): c for c in gdf.columns}
+    id_col = next((cols[k] for k in ("objectid", "id", "gid", "project_id") if k in cols), None)
+    type_col = next(
+        (
+            cols[k]
+            for k in (
+                "gi_type",
+                "practice_type",
+                "bmp_type",
+                "asset_type",
+                "infrastructure_type",
+            )
+            if k in cols
+        ),
+        None,
+    )
+    status_col = next((cols[k] for k in ("status", "project_status", "constructed") if k in cols), None)
+    name_col = next((cols[k] for k in ("name", "project_name", "location") if k in cols), None)
+    out = gdf.copy()
+    out["asset_id"] = out[id_col].astype(str) if id_col else out.index.astype(str)
+    out["gi_type"] = out[type_col].astype(str) if type_col else "unknown"
+    out["status"] = out[status_col].astype(str) if status_col else "Unknown"
+    out["name"] = out[name_col].astype(str) if name_col else ""
+    # Keep common constructed statuses
+    out["status_norm"] = np.where(
+        out["status"].str.lower().str.contains("construct"),
+        "Constructed",
+        np.where(
+            out["status"].str.lower().str.contains("in construction|construction"),
+            "In Construction",
+            out["status"],
+        ),
+    )
+    keep = ["asset_id", "name", "gi_type", "status", "status_norm", "geometry"]
+    return out[[c for c in keep if c in out.columns]]
+
+
 def write_gpkg(gdf: gpd.GeoDataFrame, path: Path, layer: str) -> dict[str, Any]:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -540,6 +624,9 @@ def run_fetch(args: argparse.Namespace) -> dict[str, Any]:
         "critical": out_dir / "nyc_critical_facilities.gpkg",
         "svi": out_dir / "nyc_census_tracts_svi.gpkg",
     }
+    static_targets = {
+        "dep_gi": Path(args.static_out_dir) / "nyc_dep_green_infrastructure.gpkg",
+    }
 
     manifest: dict[str, Any] = {
         "domain_crs": domain_crs,
@@ -580,6 +667,18 @@ def run_fetch(args: argparse.Namespace) -> dict[str, Any]:
         svi = fetch_census_svi(bbox=bbox, domain_crs=domain_crs)
         manifest["layers"]["svi"] = write_gpkg(svi, targets["svi"], "census_tracts_svi")
 
+    if maybe_skip(static_targets["dep_gi"]):
+        print(f"Skipping DEP green infrastructure (exists): {static_targets['dep_gi']}")
+        manifest["layers"]["dep_green_infrastructure"] = {
+            "path": str(static_targets["dep_gi"]),
+            "skipped": True,
+        }
+    else:
+        dep = fetch_dep_green_infrastructure(bbox=bbox, domain_crs=domain_crs)
+        manifest["layers"]["dep_green_infrastructure"] = write_gpkg(
+            dep, static_targets["dep_gi"], "dep_green_infrastructure"
+        )
+
     manifest_path = out_dir / "exposure_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     manifest["manifest"] = str(manifest_path)
@@ -590,6 +689,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     p.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
+    p.add_argument("--static-out-dir", type=Path, default=DEFAULT_STATIC_OUT)
     p.add_argument("--quick", action="store_true", help="Lower Manhattan / Gowanus / Red Hook subset")
     p.add_argument("--full", action="store_true", help="Citywide download (large)")
     p.add_argument("--force", action="store_true", help="Redownload even if GeoPackages exist")
@@ -601,6 +701,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Alias for --bbox; with --quick defaults to Lower Manhattan/Gowanus/Red Hook",
     )
+    p.add_argument(
+        "--with-validation",
+        action="store_true",
+        help="Also fetch empirical validation layers into data/validation",
+    )
     return p
 
 
@@ -610,6 +715,18 @@ def main(argv: list[str] | None = None) -> int:
         print("Choose either --quick or --full, not both", file=sys.stderr)
         return 2
     manifest = run_fetch(args)
+    if args.with_validation:
+        # Lazy import avoids circular CLI dependency in basic exposure-only mode.
+        from scripts.fetch_nyc_validation import run_fetch as run_validation_fetch
+
+        v_args = argparse.Namespace(
+            config=args.config,
+            out_dir=Path(__file__).resolve().parents[1] / "data" / "validation",
+            quick=args.quick,
+            force=args.force,
+            bbox=args.bbox or args.sample_bbox,
+        )
+        manifest["validation"] = run_validation_fetch(v_args)
     print(json.dumps(manifest, indent=2))
     return 0
 

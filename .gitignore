@@ -11,6 +11,10 @@ __pycache__/
 /data/processed/
 /data/exposure/
 /data/exposure/**
+/data/validation/
+/data/validation/**
+/data/static/
+/data/static/**
 /outputs/
 /data/forecasts/earth2_precip_*.nc
 /data/raw/rainfall/mrms_qpe_01h/

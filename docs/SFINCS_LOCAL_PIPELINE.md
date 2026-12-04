@@ -54,11 +54,52 @@ PYTHONPATH=. pytest tests/test_sfincs_pipeline_e2e.py -v
 ```bash
 make fetch-nyc-exposure-quick   # Lower Manhattan / Gowanus / Red Hook subset
 # make fetch-nyc-exposure-full  # citywide (large)
+make fetch-nyc-validation       # FVI / 311 / FloodNet empirical layers
 ```
 
 Stages GeoPackages under `data/exposure/` (gitignored) in `domain_crs`
 (`EPSG:2263`). `src.impact.nyc_susceptibility` prefers these over synthetic
 fixtures when present. See `scripts/fetch_nyc_exposure.py`.
+
+## Empirical benchmarking + FVI blind-spot analysis
+
+```bash
+make empirical-benchmark
+```
+
+Writes:
+
+- `outputs/validation/nyc_empirical_benchmark.json`
+- `outputs/validation/fvi_blindspot_tracts.gpkg`
+
+This evaluates modeled `hmax` against historical 311/FloodNet point evidence
+and classifies tracts into four blind-spot quadrants against MOCEJ FVI.
+
+## DEP GI counterfactual infiltration grids
+
+```bash
+make build-infiltration
+```
+
+Writes:
+
+- `data/static/nyc_infiltration_baseline_cn.nc`
+- `data/static/nyc_infiltration_gi_cn.nc`
+
+These are SFINCS/HydroMT-compatible spatial infiltration grids (`cn_netcdf`)
+with AMC scaling and GI-adjusted CN/retention.
+
+## Export refinements (Phase 3)
+
+`src.export.cloud_native_export` now supports:
+
+- `--remove-disconnected-flooding` / `--no-remove-disconnected-flooding`
+- `--min-connected-area-m2`
+- `--downscale-mode {zsmax_minus_dem,direct_hmax}`
+
+Defaults are loaded from `configs/nyc_scenarios.yaml` under `export_targets`.
+Provenance is written into Zarr attrs and COG TIFF tags:
+`disconnected_cells_removed`, `downscale_mode`, `min_connected_area_m2`.
 
 ## TODO hooks (Alienware / NYC Open Data)
 

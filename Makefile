@@ -5,7 +5,8 @@ export PYTHONPATH := .
 
 help:
 	@echo "Available targets: setup, install, demo, fixtures, sfincs-pipeline,"
-	@echo "  fetch-nyc-exposure-quick, fetch-nyc-exposure-full, preview-map, test, clean"
+	@echo "  fetch-nyc-exposure-quick, fetch-nyc-exposure-full, fetch-nyc-validation,"
+	@echo "  build-infiltration, empirical-benchmark, preview-map, test, clean"
 
 setup:
 	$(PYTHON) -m venv $(VENV)
@@ -45,6 +46,27 @@ fetch-nyc-exposure-quick:
 
 fetch-nyc-exposure-full:
 	$(ACTIVATE) && python scripts/fetch_nyc_exposure.py --full --force
+
+fetch-nyc-validation:
+	$(ACTIVATE) && python scripts/fetch_nyc_validation.py --quick --force
+
+build-infiltration:
+	$(ACTIVATE) && python -m src.preprocessing.build_nyc_infiltration \
+		--dem tests/fixtures/subgrid_dem.tif \
+		--gi data/static/nyc_dep_green_infrastructure.gpkg \
+		--out-baseline data/static/nyc_infiltration_baseline_cn.nc \
+		--out-gi data/static/nyc_infiltration_gi_cn.nc \
+		--amc AMC_II
+
+empirical-benchmark:
+	$(ACTIVATE) && python -m src.validation.nyc_empirical_validation \
+		--hmax-cog outputs/cpu_baseline/hmax_cog.tif \
+		--susceptibility-tracts outputs/impact/tract_susceptibility_ida_tidesurge_rp10_pluvial.geojson \
+		--fvi-tracts data/validation/nyc_fvi_tracts.gpkg \
+		--reports-311 data/validation/nyc_311_flood_reports.gpkg \
+		--floodnet-sensors data/validation/nyc_floodnet_sensors.gpkg \
+		--out-json outputs/validation/nyc_empirical_benchmark.json \
+		--out-blindspot-gpkg outputs/validation/fvi_blindspot_tracts.gpkg
 
 preview-map:
 	$(ACTIVATE) && python -m src.viz.map_preview \

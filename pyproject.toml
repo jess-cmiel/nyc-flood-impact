@@ -50,6 +50,8 @@ sfincs-cloud-export = "export.cloud_native_export:main"
 sfincs-compare-runs = "validation.compare_runs:main"
 nyc-susceptibility = "impact.nyc_susceptibility:main"
 flood-map-preview = "viz.map_preview:main"
+nyc-empirical-validation = "validation.nyc_empirical_validation:main"
+nyc-build-infiltration = "preprocessing.build_nyc_infiltration:main"
 
 [project.urls]
 Repository = "https://github.com/jess-cmiel/nyc-flood-impact"
