@@ -14,6 +14,12 @@ from nyc_flash_flood_case_study.reports_311 import (
     build_triage_queue,
     triage_report,
 )
+from nyc_flash_flood_case_study.ux_engagement import (
+    DEFAULT_ROLE_WORKSPACES,
+    DEFAULT_VISUAL_PRESETS,
+    catalog_ux_innovations,
+    example_ida_replay_story,
+)
 from nyc_flash_flood_case_study.digital_twin import SceneState, pivot_to_map, pivot_to_twin
 from nyc_flash_flood_case_study.interventions import (
     Intervention,
@@ -182,3 +188,13 @@ def test_311_triage_ranks_life_safety_and_model_context():
     )
     assert queue.items[0].unique_key in {"2", "3"}
     assert queue.n_critical >= 1
+
+
+def test_ux_engagement_story_and_role_catalogs():
+    story = example_ida_replay_story()
+    assert len(story.bookmarks) >= 4
+    assert story.bookmarks[-1].twin_dive is True
+    assert {preset.preset_id for preset in DEFAULT_VISUAL_PRESETS} >= {"overview", "triage", "my_block"}
+    roles = {workspace.role for workspace in DEFAULT_ROLE_WORKSPACES}
+    assert roles >= {"public", "ops", "field"}
+    assert len(catalog_ux_innovations()) >= 10

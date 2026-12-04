@@ -535,6 +535,43 @@ mode as a municipal studio, not only a storm dashboard.
 - **Silence map** — places the model fears but citizens rarely call.
 - **Agent glass** — floating brief anchored to the twin asset or 311 cluster under discussion.
 
+### 11.4 UX innovation catalog — visuals, engagement, ease of use
+
+Research on flood story UIs, uncertainty maps, and hazard geodashboards converges on a
+rule we already state: **guide first, then let experts dive**. Avoid a wall of linked
+charts; use progressive disclosure, recognizable places, and explicit uncertainty.
+
+| Addition | UX job | What it feels like |
+| --- | --- | --- |
+| **Guided story bookmarks** | Ease + engagement | “Play Ida” walks camera + visual presets (overview → peak → 311 → twin dive). Users can leave the rails, inspect, and resume. |
+| **Role skins** | Ease | Public / Ops / Analyst / Planner / Field see different defaults and hide advanced clutter (`ux_engagement.py`). |
+| **Ask bar** | Ease + engagement | Natural-language entry to agent tools: “Triage new 311s”, “Will my block flood?”, “Stage pumps.” |
+| **My block** | Engagement | Address search → plain-language caption + optional twin dive to *their* canyon, not abstract borough choropleth. |
+| **Confidence veil** | Trust | Ensemble spread / observation conflict as a first-class visual (sequential or dual-ended), never unexplained neon red. |
+| **Cinematic replay** | Visuals | Timed choreography of leads with subtle motion (rain veil, χ bloom) — 2–3 intentional motions, not dashboard jitter. |
+| **Morph compares** | Visuals | Crossfade Earth-2↔MRMS, baseline↔intervention, coarse↔CorrDiff instead of tiny side-by-side panes by default. |
+| **Calm urgency** | Engagement | Triage pulse uses motion + priority color sparingly; critical cards earn attention, medium ones don’t strobe. |
+| **Glanceable ops cards** | Ease | One card = one decision (where / when / why / cite). Tap opens twin or ack. |
+| **Field / one-thumb mode** | Ease | Large targets, offline pin list, navigate-to-next-critical, evidence snap — for DEP/OEM on site. |
+| **Collaborative brief handoff** | Ease | Shared SceneState link + OpsBrief annotation; “follow my camera” for multi-agency calls. |
+| **Landmark-first labels** | Ease | Orient with stations, parks, parkways people know — then grid coordinates for analysts. |
+| **Plain language + i18n** | Ease + equity | Auto captions under jargon (“relative flood susceptibility, not water depth”); ES/ZH/BN toggles for public/field. |
+| **Inspect-anywhere** | Ease | Click terrain/building in twin → depth proxy, factors, nearest 311/FloodNet/Cosmos — story research’s strongest delight. |
+| **Save / share vignette** | Engagement | Export a 15s story clip or still with attributions for briefings (not social virality theater). |
+| **Accessibility** | Ease | Keyboard story nav, non-color priority glyphs, reduced-motion mode that keeps meaning. |
+| **Empty-state coaching** | Ease | First-run: three beats only (play storm → open triage → ask agent). No layer museum on day one. |
+| **After-action time machine** | Engagement | Scrub “what we did” vs “what happened” in recovery phase — closes the learning loop emotionally. |
+
+**Anti-patterns to avoid**
+
+- Geodashboard bingo: eight linked charts fighting the map.
+- Alarm fatigue: everything red, everything pulsing.
+- Expert chrome for public skins (ensemble member IDs, SWMM node codes).
+- Uncertainty as muddy grey that people ignore — use legible dual-ended / sequential encodings.
+- Twin novelty without a job (pretty water with no triage/intervene/ask path back).
+
+Contracts: `ux_engagement.py` (`GuidedStory`, `VisualPreset`, `RoleWorkspace`, example Ida story).
+
 ---
 
 ## 12. Implementation map (repo)
@@ -555,6 +592,7 @@ mode as a municipal studio, not only a storm dashboard.
 | `interventions.py` | Intervention catalog, scenario apply, diff metrics |
 | `perception_cosmos.py` | Cosmos 3 observation / jeopardy schemas |
 | `agent_ops.py` | OpsBrief + tool surface (incl. 311 triage tools) |
+| `ux_engagement.py` | Guided stories, visual presets, role skins |
 
 Contract modules define stable data shapes now; runtime Omniverse / Cosmos / LLM / FloodNet
 wiring is staged on the roadmap.
@@ -566,10 +604,10 @@ wiring is staged on the roadmap.
 | Stage | Outcome |
 | --- | --- |
 | **v0 (now)** | Earth-2 Ida precip → map with 311 markers; terrain/infra; MRMS QA; factor-stack χ; contracts for twin / intervene / Cosmos / 311 triage / agent |
-| **v1** | χ on map; factor inspector; Earth-2-driven end-to-end; triage panel over historical 311 |
-| **v2** | CorrDiff; ensemble bands; SWMM hotspots; 2D intervention re-sim; FloodNet overlay pilot |
-| **v3** | Omniverse twin pivot; PhysicsNeMo surrogate; Cosmos offline bus/curb pilot; live-ish 311 triage |
-| **v4** | Multi-agent ops; equity/silence layers; live Cosmos Edge + FloodNet fusion; cuOpt staging |
+| **v1** | χ on map; factor inspector; Earth-2-driven end-to-end; triage panel; guided Ida story + role skins |
+| **v2** | CorrDiff; ensemble bands; SWMM hotspots; 2D intervention re-sim; FloodNet overlay; ask bar + my-block |
+| **v3** | Omniverse twin pivot; PhysicsNeMo surrogate; Cosmos offline bus/curb pilot; live-ish 311 triage; morph compares |
+| **v4** | Multi-agent ops; equity/silence layers; live Cosmos Edge + FloodNet fusion; cuOpt staging; field mode + collab briefs |
 
 ---
 
