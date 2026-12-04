@@ -4,12 +4,26 @@ ACTIVATE = . $(VENV)/bin/activate
 E2S_PYTHON ?= /home/jesscmiel/projects/earth2studio/.venv/bin/python
 DEMO_TAG ?= demo-ida-v1
 
-.PHONY: help setup install map validation validation-legacy live-ida live clean desk html access-pack disagreement henri-parity corridor denser-drains nest-exchange live-mrms relativize vendor test ci-guard demo-tag
+.PHONY: help setup install map validation validation-legacy live-ida live clean desk html access-pack disagreement henri-parity corridor denser-drains nest-exchange live-mrms relativize vendor test ci-guard demo-tag forcing quadtree sfincs-gpu desk-ui
 
 help:
 	@echo "Decision Desk: desk html validation henri-parity corridor denser-drains nest-exchange live-mrms vendor test demo-tag"
+	@echo "Phase 2–4: forcing quadtree sfincs-gpu desk-ui"
 	@echo "Legacy: validation-legacy live-ida live clean"
 	@echo "Earth2Studio is a dependency — use E2S_PYTHON for GPU forecasts."
+
+forcing:
+	$(PYTHON) -m forcing.earth2_pipeline --mode historical-ida --n-ens 4
+
+quadtree:
+	$(PYTHON) -m hydro.build_quadtree
+
+sfincs-gpu:
+	$(PYTHON) -m hydro.run_sfincs_gpu
+
+desk-ui:
+	cd frontend && npm install && npm run build
+	rm -rf figures/desk && mkdir -p figures/desk && cp -R frontend/dist/. figures/desk/
 
 setup:
 	$(PYTHON) -m venv $(VENV)

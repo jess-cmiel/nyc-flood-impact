@@ -30,6 +30,7 @@ dependencies = [
   "pysheds>=0.4",
   "hydromt-sfincs>=1.2",
   "PyYAML>=6.0",
+  "zarr>=2.16",
 ]
 
 [project.optional-dependencies]
@@ -38,6 +39,7 @@ dependencies = [
 earth2 = []
 swmm = ["pyswmm>=2.1"]
 inundation = ["pysheds>=0.4"]
+hydro-gpu = ["rio-cogeo>=5.0"]
 test = ["pytest>=8"]
 
 [project.urls]

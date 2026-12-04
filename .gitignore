@@ -25,6 +25,8 @@ __pycache__/
 !/figures/product_street_view_3d.js
 !/figures/product_desk_ux.js
 !/figures/command_center.html
+!/figures/desk/
+!/figures/desk/**
 !/figures/PRODUCT_README.md
 !/figures/product_assets/
 !/figures/product_assets/**
@@ -132,3 +134,12 @@ outputs/strata_sfincs_spike/
 
 # Staged USGS terrain (Block A/B local only — never commit raw tiles)
 data/source/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Phase 2–3 local regenerable outputs
+/data/processed/earth2_forcing/
+/outputs/sfincs_quadtree_v25/
+/outputs/sfincs_gpu_ensemble/
