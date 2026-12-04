@@ -6,18 +6,24 @@ Standalone prototype for an Earth-2–powered NYC flood-impact map, starting fro
 **Earth2Studio is a dependency only** — this repository is an application, not an
 upstream contribution to [NVIDIA/earth2studio](https://github.com/NVIDIA/earth2studio).
 
+**Product architecture:** see [`docs/PRODUCT_ARCHITECTURE.md`](docs/PRODUCT_ARCHITECTURE.md)
+for the layered system design, susceptibility factor model, NVIDIA stack convergence
+(Earth2Studio, CorrDiff, PhysicsNeMo, NIM, Omniverse, cuOpt), and UX north star.
+
 ## What this is / is not
 
 | Is | Is not |
 | --- | --- |
 | Deterministic FCN + PrecipitationAFNO precip → map layers | Operational flood guidance |
-| Terrain screening, roads/stations, 311 compare | Calibrated inundation depth |
-| Optional MRMS **QPE** QA (not BREF) | A PR into NVIDIA/earth2studio |
+| Explainable multi-factor flash-flood susceptibility index | Calibrated inundation depth or flood probability |
+| Terrain screening, roads/stations, 311 compare | A PR into NVIDIA/earth2studio |
+| Optional MRMS **QPE** QA (not BREF) | |
 
 ## Layout
 
 ```
-src/nyc_flash_flood_case_study/   # Python package
+docs/PRODUCT_ARCHITECTURE.md      # product thesis, layers, NVIDIA convergence, UX
+src/nyc_flash_flood_case_study/   # Python package (susceptibility factor stack, forecast, SWMM)
 scripts/                          # forecast, map build, demos
 figures/ida_v0_event_map.html     # interactive map
 figures/ida_v0_assets/            # map layers
