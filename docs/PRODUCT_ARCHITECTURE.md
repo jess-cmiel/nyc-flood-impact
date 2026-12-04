@@ -704,6 +704,7 @@ Contracts: `ux_engagement.py` (`GuidedStory`, `VisualPreset`, `RoleWorkspace`, e
 | `ux_engagement.py` | Guided stories, visual presets, role skins |
 | `sector_packages.py` | Multi-sector GTM packages (gov, OEM, RE, insurance, …) |
 | `innovation_backlog.py` | Prioritized innovation backlog (incl. AR/XR, compound flood, SAR, co-design) |
+| `nvidia_stack_extensions.py` | Broader NVIDIA apps + sector product-branch blueprints |
 
 Contract modules define stable data shapes now; runtime Omniverse / Cosmos / LLM / FloodNet
 wiring is staged on the roadmap.
@@ -792,3 +793,68 @@ Encoded in `sector_packages.PACKAGING_EXTRAS`:
 - **Partner channels** — Earth-2/NVIDIA ecosystem, brokers, systems integrators for EOC GIS.  
 - **AR field kit** — phone AR street overlay for OEM/field and community meetings (§10.11).  
 - **XR drill pack** — tabletop / evacuation rehearsal scenes for EOC training (§10.12).
+
+---
+
+## 16. Broader NVIDIA applications & sector product branches
+
+Skins (§15) share one deployable app. **Branches** (§16.2) are product-line forks that keep
+the Learn↔Prep core but ship different UX, SLAs, NVIDIA add-ons, and monetization — or embed
+as a module inside a city OS.
+
+### 16.1 Creative NVIDIA stack angles (beyond Earth-2 + Cosmos)
+
+| NVIDIA piece | Creative angle for this family | Best sectors |
+| --- | --- | --- |
+| **Earth-2 NIM** (FCN / CorrDiff / StormScope) | Weather-as-microservice; MetDesk-like ensemble speed for prep & insurance sets | OEM, insurance, planning |
+| **PhysicsNeMo** | Urban inundation / SWMM / NBS surrogates that run like inference | Planning, transit, insurance |
+| **Cosmos 3** (+ Reason) | Street eyes + temporal incident reasoning + synthetic rare floods | OEM, transit, RE |
+| **Omniverse Smart City AI Blueprint** | SimReady city twin shared by flood, traffic, maintenance agents | Planning, OEM, transit |
+| **Metropolis VSS** | NL query: “show flooded underpasses in the last hour” | OEM, transit, city OS |
+| **NeMo / Nemotron** | OpsBrief, multilingual resident ask bar, ESG disclosure agents | All; lending/RE especially |
+| **cuOpt** (deeper) | Pump fleets, bus detours, CAT adjuster tours on flooded graphs | OEM, transit, insurance |
+| **Isaac + Cosmos synth** | Rare flooded-canyon labels when real video is scarce | OEM, transit |
+| **Riva** | Hands-free field / accessible story voice | OEM, public |
+| **RAPIDS / cuSpatial** | Interactive portfolio × χ joins at city scale | Insurance, lending |
+| **TAO** | Lean edge CV for catch-basin / curb depth complements to Cosmos | OEM, transit |
+
+Contracts: `nvidia_stack_extensions.py`.
+
+**CityOS embed angle.** Position the flood spine as the **flood vertical** inside NVIDIA’s
+Smart City AI Blueprint (Omniverse + Cosmos + NeMo + Metropolis) — same pattern SNCF/K2K use
+for stations and traffic, specialized for pluvial impact.
+
+### 16.2 Sector-specific product branches
+
+| Product branch | Sector | Strategy | What it adds on top of the core |
+| --- | --- | --- | --- |
+| **FloodOps EOC** | Emergency | Vertical app | Metropolis VSS, Riva field voice, multi-fleet cuOpt, XR drills, pager SLAs |
+| **Resilience Studio** | Gov planning | Vertical app | HENS UI, co-design values, NBS AR, CIP/grant narrative agent, compound flood |
+| **ParcelStory** | Real estate | Vertical app | White-label stories, parcel dossier API, broker shares, AR site walks |
+| **PortfolioRisk Weather** | Insurance | Vertical app | Portfolio ingest, P10/P90 rollups, validation packs, trigger sandbox, adjuster routing |
+| **AssetGuard Transit** | Transit/utilities | Vertical app | Ridership asset graph, station CCTV VSS, network playbooks, power–flood warnings |
+| **Collateral Climate Brief** | Lending | Vertical app | Batch collateral geocode, stress tables, lineage PDF, ESG Nemotron agent |
+| **CityOS Flood Module** | City platform | Partner embed | Smart City twin share, cross-dept agents, NL camera query, federated boroughs |
+
+**Branching rule.** Do not fork hydrology math per sector. Fork: default SceneState, agent
+tool policy, NVIDIA add-ons, data connectors (portfolio CSV, SCADA, CCTV VMS), compliance
+copy, and SLA. Shared core packages stay versioned together; vertical apps depend on
+`nyc-flood-impact` as a library.
+
+### 16.3 Adjacent creative applications (same models, new products)
+
+| Idea | Hook |
+| --- | --- |
+| **Heat + flood compound “extremes desk”** | Earth-2 multi-hazard + urban twin for OEM seasonal planning |
+| **Energy / outage desk** | MetDesk-style ensembles → substation & pump power risk (cuOpt + dependency graph) |
+| **Airport / rail passenger brief** | Station twins + Metropolis crowd/flood agents (SNCF analogy) |
+| **Retail / logistics last-mile** | Flooded-edge routing for delivery fleets during Prep windows |
+| **Parametric muni finance** | FloodNet+χ research feeds for city parametric buyers (partner carrier) |
+| **Resident concierge** | Nemotron + Riva: “Is my basement block on tonight’s watchlist?” with equity-safe language |
+
+### 16.4 Recommended sequencing
+
+1. Keep **one open core** (this repo) as the reference Learn↔Prep spine.  
+2. Ship **FloodOps EOC** and **ParcelStory** first (clearest short-term vs narrative buyers).  
+3. Add **PortfolioRisk Weather** API once ensemble+CorrDiff latency is production-grade.  
+4. Embed as **CityOS Flood Module** with an SI / NVIDIA partner for multi-department deals.

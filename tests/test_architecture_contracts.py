@@ -18,6 +18,12 @@ from nyc_flash_flood_case_study.innovation_backlog import (
     INNOVATION_BACKLOG,
     new_research_ideas,
 )
+from nyc_flash_flood_case_study.nvidia_stack_extensions import (
+    NVIDIA_CAPABILITIES,
+    SECTOR_BRANCHES,
+    branch_pitch_sheet,
+    capabilities_for_sector,
+)
 from nyc_flash_flood_case_study.sector_packages import (
     PACKAGING_EXTRAS,
     SECTOR_PACKAGES,
@@ -264,3 +270,12 @@ def test_innovation_backlog_includes_new_research():
     assert len(INNOVATION_BACKLOG) >= 10
     new_ids = {idea.idea_id for idea in new_research_ideas()}
     assert new_ids >= {"ar_street_overlay", "compound_flood", "community_codesign", "sar_water_extent"}
+
+
+def test_nvidia_extensions_and_sector_branches():
+    assert any(item.capability_id == "metropolis_vss" for item in NVIDIA_CAPABILITIES)
+    assert any(item.capability_id == "omniverse_smart_city" for item in NVIDIA_CAPABILITIES)
+    names = {branch.product_name for branch in SECTOR_BRANCHES}
+    assert names >= {"FloodOps EOC", "ParcelStory", "PortfolioRisk Weather", "CityOS Flood Module"}
+    assert len(capabilities_for_sector("insurance")) >= 2
+    assert len(branch_pitch_sheet()) == len(SECTOR_BRANCHES)
