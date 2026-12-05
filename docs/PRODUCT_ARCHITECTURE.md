@@ -858,3 +858,14 @@ copy, and SLA. Shared core packages stay versioned together; vertical apps depen
 2. Ship **FloodOps EOC** and **ParcelStory** first (clearest short-term vs narrative buyers).  
 3. Add **PortfolioRisk Weather** API once ensemble+CorrDiff latency is production-grade.  
 4. Embed as **CityOS Flood Module** with an SI / NVIDIA partner for multi-department deals.
+
+### 16.5 Underused models & next-project seeds
+
+A separate research note, [`docs/NEXT_PROJECT_RESEARCH.md`](NEXT_PROJECT_RESEARCH.md),
+covers NVIDIA pieces **not** already on the spine: StormCast, Earth2Studio’s wider
+diagnostic shelf, MeshGraphNet, DoMINO, NuRec/fVDB, Holoscan, NeMo Retriever,
+Guardrails, Warp, cuGraph, Alpamayo, and Sionna.
+
+**Recommended next build: Project Pulse** — StormCast km-scale convective nowcasts so
+hourly cloudbursts are visible (the gap Ida v0 already names). Alternatives: Conduit
+(graph surrogate), Capture (street-to-twin), Archive (plan librarian).

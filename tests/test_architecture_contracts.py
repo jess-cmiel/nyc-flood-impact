@@ -24,6 +24,11 @@ from nyc_flash_flood_case_study.nvidia_stack_extensions import (
     branch_pitch_sheet,
     capabilities_for_sector,
 )
+from nyc_flash_flood_case_study.underused_nvidia import (
+    NEXT_PROJECT_CANDIDATES,
+    UNDERUSED_MODELS,
+    recommended_next,
+)
 from nyc_flash_flood_case_study.sector_packages import (
     PACKAGING_EXTRAS,
     SECTOR_PACKAGES,
@@ -270,6 +275,13 @@ def test_innovation_backlog_includes_new_research():
     assert len(INNOVATION_BACKLOG) >= 10
     new_ids = {idea.idea_id for idea in new_research_ideas()}
     assert new_ids >= {"ar_street_overlay", "compound_flood", "community_codesign", "sar_water_extent"}
+
+
+def test_underused_nvidia_recommends_pulse():
+    assert any(item.model_id == "stormcast" for item in UNDERUSED_MODELS)
+    assert any(item.model_id == "alpamayo" for item in UNDERUSED_MODELS)
+    assert recommended_next().project_id == "pulse"
+    assert {item.project_id for item in NEXT_PROJECT_CANDIDATES} >= {"pulse", "conduit", "capture", "archive"}
 
 
 def test_nvidia_extensions_and_sector_branches():
