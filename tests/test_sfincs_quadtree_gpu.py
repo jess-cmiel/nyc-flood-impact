@@ -41,7 +41,30 @@ def test_quadtree_scaffold_writes_sfincs_nc(tmp_path: Path) -> None:
     assert report["legacy_untouched"] is True
     assert Path(report["sfincs_nc"]).exists()
     assert Path(report["sbgfile"]).exists()
+    assert Path(report["sfincs_inp"]).exists()
+    assert Path(report["precipfile"]).exists()
     assert report["crs"] == "EPSG:32618"
+    inp = Path(report["sfincs_inp"]).read_text()
+    fields = {}
+    for line in inp.splitlines():
+        if "=" not in line or line.strip().startswith("#"):
+            continue
+        key, value = line.split("=", 1)
+        fields[key.strip()] = value.strip()
+    assert fields["qtrfile"] == "sfincs.nc"
+    assert fields["sbgfile"] == "sfincs.sbg"
+    assert fields["precipfile"] == "sfincs.prcp"
+    assert fields["storehsubgrid"] == "1"
+    assert fields["tref"] and fields["tstart"] and fields["tstop"]
+    assert float(fields["dtout"]) > 0
+    assert float(fields["dtmaxout"]) > 0
+    import xarray as xr
+
+    with xr.open_dataset(report["sfincs_nc"]) as ds:
+        assert "mesh2d_nFaces" in ds.dims
+        for name in ("n", "m", "level", "z", "mask", "mu1", "nu1"):
+            assert name in ds
+        assert int(ds.attrs["nr_levels"]) == 1
 
 
 def test_gpu_ensemble_cog_percentiles(tmp_path: Path) -> None:

@@ -105,50 +105,188 @@ def _try_hydromt_quadtree(cfg: QuadtreeBuildConfig, out_dir: Path) -> dict[str, 
         return {"used": False, "reason": str(exc), "version": ver}
 
 
+# Single-level quadtree small enough for a GPU smoke run (Hautacam qtrfile schema).
+_QTR_NMAX = 6
+_QTR_MMAX = 6
+_QTR_DX = 50.0
+_QTR_DY = 50.0
+_QTR_X0 = 580000.0
+_QTR_Y0 = 4500000.0
+_SBG_LEVELS = 8
+
+
+def _cell_index(n: int, m: int, nmax: int = _QTR_NMAX) -> int:
+    """1-based SFINCS quadtree index; n (row) runs fastest."""
+    return (m - 1) * nmax + n
+
+
 def write_scaffold_sfincs_nc(out_dir: Path, cfg: QuadtreeBuildConfig, tiles: list[Path]) -> Path:
-    """Write a minimal CF-ish sfincs.nc describing the intended quadtree levels."""
+    """Write a single-level UGRID quadtree ``sfincs.nc`` the Hautacam reader accepts."""
     import xarray as xr
 
-    # Synthetic multi-level cell index (not a full SFINCS mesh — research scaffold).
-    n_coarse = 64
-    n_fine = 256
-    levels = np.array([0] * n_coarse + [1] * n_fine, dtype=np.int16)
-    cell_dx = np.where(levels == 0, cfg.coarse_res_m, cfg.fine_res_m).astype(np.float32)
-    rng = np.random.default_rng(7)
-    # Placeholder easting/northing near NYC UTM
-    x0, y0 = 580000.0, 4500000.0
-    xc = x0 + rng.uniform(0, 40000, size=levels.size).astype(np.float64)
-    yc = y0 + rng.uniform(0, 40000, size=levels.size).astype(np.float64)
-
+    nmax, mmax = _QTR_NMAX, _QTR_MMAX
+    npnts = nmax * mmax
+    n = np.empty(npnts, np.int32)
+    m = np.empty(npnts, np.int32)
+    level = np.ones(npnts, np.int8)
+    mu = np.zeros(npnts, np.int8)
+    md = np.zeros(npnts, np.int8)
+    nu = np.zeros(npnts, np.int8)
+    nd = np.zeros(npnts, np.int8)
+    mu1 = np.zeros(npnts, np.int32)
+    mu2 = np.zeros(npnts, np.int32)
+    md1 = np.zeros(npnts, np.int32)
+    md2 = np.zeros(npnts, np.int32)
+    nu1 = np.zeros(npnts, np.int32)
+    nu2 = np.zeros(npnts, np.int32)
+    nd1 = np.zeros(npnts, np.int32)
+    nd2 = np.zeros(npnts, np.int32)
+    z = np.empty(npnts, np.float32)
+    mask = np.ones(npnts, np.int8)
+    for mm in range(1, mmax + 1):
+        for nn in range(1, nmax + 1):
+            i = _cell_index(nn, mm, nmax) - 1
+            n[i] = nn
+            m[i] = mm
+            edge = nn in (1, nmax) or mm in (1, mmax)
+            z[i] = np.float32(0.3 if edge else -0.4)
+            if mm < mmax:
+                mu1[i] = _cell_index(nn, mm + 1, nmax)
+            if mm > 1:
+                md1[i] = _cell_index(nn, mm - 1, nmax)
+            if nn < nmax:
+                nu1[i] = _cell_index(nn + 1, mm, nmax)
+            if nn > 1:
+                nd1[i] = _cell_index(nn - 1, mm, nmax)
+    dim = ("mesh2d_nFaces",)
     ds = xr.Dataset(
         data_vars={
-            "level": ("cell", levels),
-            "cell_dx": ("cell", cell_dx),
-            "cell_xc": ("cell", xc),
-            "cell_yc": ("cell", yc),
-            "vol_table": (
-                ("cell", "bin"),
-                np.linspace(0, 2.0, levels.size * 8, dtype=np.float32).reshape(levels.size, 8),
-            ),
+            "n": (dim, n),
+            "m": (dim, m),
+            "level": (dim, level),
+            "mu": (dim, mu),
+            "mu1": (dim, mu1),
+            "mu2": (dim, mu2),
+            "md": (dim, md),
+            "md1": (dim, md1),
+            "md2": (dim, md2),
+            "nu": (dim, nu),
+            "nu1": (dim, nu1),
+            "nu2": (dim, nu2),
+            "nd": (dim, nd),
+            "nd1": (dim, nd1),
+            "nd2": (dim, nd2),
+            "z": (dim, z),
+            "mask": (dim, mask),
         },
-        coords={"cell": np.arange(levels.size, dtype=np.int32), "bin": np.arange(8, dtype=np.int16)},
         attrs={
-            "title": "SFINCS quadtree scaffold (Hautacam-ready)",
+            "x0": np.float32(_QTR_X0),
+            "y0": np.float32(_QTR_Y0),
+            "dx": np.float32(_QTR_DX),
+            "dy": np.float32(_QTR_DY),
+            "rotation": np.float32(0.0),
+            "nmax": np.int32(nmax),
+            "mmax": np.int32(mmax),
+            "nr_levels": np.int32(1),
             "crs": cfg.crs,
-            "fine_res_m": cfg.fine_res_m,
-            "coarse_res_m": cfg.coarse_res_m,
-            "sbgfile": "sfincs.sbg",
+            "title": "SFINCS single-level quadtree (Hautacam)",
             "comment": "Research Screening — Not Official NWS Guidance",
             "dem_tiles": [t.name for t in tiles],
             "legacy_dem_untouched": str(cfg.legacy_dem),
+            "fine_res_m": float(cfg.fine_res_m),
+            "coarse_res_m": float(cfg.coarse_res_m),
         },
     )
     out = out_dir / "sfincs.nc"
     ds.to_netcdf(out)
-    # Companion empty-ish subgrid volume file marker
-    sbg = out_dir / "sfincs.sbg"
-    sbg.write_bytes(b"SFINCS_SBG_PLACEHOLDER\n")
     return out
+
+
+def write_subgrid_netcdf(out_dir: Path) -> Path:
+    """Minimal Hautacam subgrid tables (``sfincs.sbg``) for the single-level mesh."""
+    import xarray as xr
+
+    nmax, mmax = _QTR_NMAX, _QTR_MMAX
+    npnts = nmax * mmax
+    npuv = nmax * (mmax - 1) + (nmax - 1) * mmax
+    nlevels = _SBG_LEVELS
+    zmin = np.full(npnts, -0.4, np.float32)
+    zmax = np.full(npnts, 1.5, np.float32)
+    volmax = np.full(npnts, _QTR_DX * _QTR_DY * 2.0, np.float32)
+    z_level = np.linspace(-0.4, 1.5, nlevels, dtype=np.float32)[:, None]
+    z_level = np.broadcast_to(z_level, (nlevels, npnts)).copy()
+    uv_zmin = np.full(npuv, -0.4, np.float32)
+    uv_zmax = np.full(npuv, 1.5, np.float32)
+    # uv_navg / uv_nrep are Manning-n values; SFINCS converts them with g*n**2.
+    manning = np.float32(0.02)
+    uv_navg = np.full(npuv, manning, np.float32)
+    uv_ffit = np.full(npuv, manning, np.float32)
+    uv_havg = np.broadcast_to(np.linspace(0.05, 1.2, nlevels, dtype=np.float32)[:, None], (nlevels, npuv)).copy()
+    uv_nrep = np.full((nlevels, npuv), manning, np.float32)
+    uv_pwet = np.ones((nlevels, npuv), np.float32)
+    ds = xr.Dataset(
+        data_vars={
+            "z_zmin": ("np", zmin),
+            "z_zmax": ("np", zmax),
+            "z_volmax": ("np", volmax),
+            # Fortran reads (level, cell) with level fastest → netCDF dims (np, levels).
+            "z_level": (("np", "levels"), np.transpose(z_level)),
+            "uv_zmin": ("npuv", uv_zmin),
+            "uv_zmax": ("npuv", uv_zmax),
+            "uv_navg": ("npuv", uv_navg),
+            "uv_ffit": ("npuv", uv_ffit),
+            "uv_havg": (("npuv", "levels"), np.transpose(uv_havg)),
+            "uv_nrep": (("npuv", "levels"), np.transpose(uv_nrep)),
+            "uv_pwet": (("npuv", "levels"), np.transpose(uv_pwet)),
+        }
+    )
+    path = out_dir / "sfincs.sbg"
+    ds.to_netcdf(path)
+    return path
+
+
+def write_precip_file(out_dir: Path) -> Path:
+    path = out_dir / "sfincs.prcp"
+    path.write_text("0 20.0\n3600 20.0\n")
+    return path
+
+
+def sfincs_inp_text() -> str:
+    """Hautacam control file: quadtree mesh, subgrid tables, uniform rain, max-depth output."""
+    return "\n".join(
+        [
+            "tref             = 20210901 120000",
+            "tstart           = 20210901 120000",
+            "tstop            = 20210901 130000",
+            "dtout            = 3600",
+            "dtmaxout         = 3600",
+            "dthisout         = 0",
+            "alpha            = 0.5",
+            "theta            = 1.0",
+            "huthresh         = 0.01",
+            "manning          = 0.02",
+            "zsini            = 0.0",
+            "qinf             = 0.0",
+            "rhoa             = 1.25",
+            "rhow             = 1024.0",
+            "dtmax            = 30.0",
+            "advection        = 0",
+            "baro             = 0",
+            "epsg             = 32618",
+            "qtrfile          = sfincs.nc",
+            "sbgfile          = sfincs.sbg",
+            "precipfile       = sfincs.prcp",
+            "storehsubgrid    = 1",
+            "outputformat     = net",
+            "",
+        ]
+    )
+
+
+def write_sfincs_inp(out_dir: Path) -> Path:
+    path = out_dir / "sfincs.inp"
+    path.write_text(sfincs_inp_text())
+    return path
 
 
 def build_quadtree_model(cfg: QuadtreeBuildConfig | None = None, **kwargs: Any) -> dict[str, Any]:
@@ -164,6 +302,9 @@ def build_quadtree_model(cfg: QuadtreeBuildConfig | None = None, **kwargs: Any) 
     tiles = list_staged_tiles(Path(cfg.dem_tiles_dir))
     hydromt_info = _try_hydromt_quadtree(cfg, out_dir)
     sfincs_nc = write_scaffold_sfincs_nc(out_dir, cfg, tiles)
+    sbg = write_subgrid_netcdf(out_dir)
+    precip = write_precip_file(out_dir)
+    sfincs_inp = write_sfincs_inp(out_dir)
 
     report = {
         "crs": cfg.crs,
@@ -177,7 +318,9 @@ def build_quadtree_model(cfg: QuadtreeBuildConfig | None = None, **kwargs: Any) 
         "local_1m_nests": [str(p) for p in cfg.local_1m_nests],
         "hydromt": hydromt_info,
         "sfincs_nc": str(sfincs_nc),
-        "sbgfile": str(out_dir / "sfincs.sbg"),
+        "sfincs_inp": str(sfincs_inp),
+        "sbgfile": str(sbg),
+        "precipfile": str(precip),
         "engine": "hydromt_sfincs_quadtree_v2.5_hautacam_scaffold",
     }
     meta_path = out_dir / "quadtree_build.json"

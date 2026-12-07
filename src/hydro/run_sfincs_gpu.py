@@ -30,10 +30,12 @@ DEFAULT_OUT = REPO_ROOT / "outputs" / "sfincs_gpu_ensemble"
 DEFAULT_PRECIP = (
     REPO_ROOT / "data" / "processed" / "earth2_forcing" / "earth2_precip_historical_ida_ens4.nc"
 )
-# Requested GPU tag. Docker Hub repo deltares/sfincs-gpu currently publishes no tags.
-GPU_IMAGE = "deltares/sfincs-gpu:sfincs-v2.5.0-Hautacam-Release"
+# Local OpenACC build (nvfortran -acc=gpu -gpu=cc89). Hub publishes no sfincs-gpu tags.
+GPU_IMAGE = "deltares/sfincs-gpu:sfincs-v2.5.0-Hautacam"
 # Official v2.5.0 Hautacam container from the Deltares release notes (tag has no -Release suffix).
 HAUTACAM_IMAGE = "deltares/sfincs-cpu:sfincs-v2.5.0-Hautacam"
+# Host binary produced by the same OpenACC build (nvfortran -acc=gpu -gpu=cc89).
+NATIVE_SFINCS_GPU = Path(os.environ.get("SFINCS_GPU_BIN", "/usr/local/bin/sfincs-gpu"))
 PMTILES_MAGIC = b"PMTiles"
 
 
@@ -295,13 +297,73 @@ def resolve_sfincs_image(docker: str, requested: str, *, strict: bool) -> dict[s
     return {"image": image, "pulled": False, "requested": requested, "error": detail}
 
 
+def _native_sfincs_gpu() -> Path | None:
+    path = NATIVE_SFINCS_GPU
+    if path.is_file() and os.access(path, os.X_OK):
+        return path
+    return None
+
+
+def _run_native_sfincs(cfg: SfincsGpuConfig, binary: Path) -> dict[str, Any]:
+    model_dir = Path(cfg.model_dir).resolve()
+    nc = model_dir / "sfincs.nc"
+    if cfg.strict_gpu and not nc.exists():
+        raise FileNotFoundError(f"strict-gpu requires {nc}")
+    env = os.environ.copy()
+    extra_lib = os.environ.get("SFINCS_GPU_LIB_PATH", "").strip()
+    if extra_lib:
+        prior = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = extra_lib if not prior else f"{extra_lib}:{prior}"
+    proc = subprocess.run(
+        [str(binary)],
+        cwd=model_dir,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    info = {
+        "ran": proc.returncode == 0,
+        "returncode": proc.returncode,
+        "stderr": (proc.stderr or "")[-800:],
+        "stdout": (proc.stdout or "")[-800:],
+        "backend": "native",
+        "binary": str(binary),
+        "sfincs_nc": str(nc),
+        "gpus": "native-openacc",
+    }
+    if cfg.strict_gpu and proc.returncode != 0:
+        raise RuntimeError(
+            f"{binary} failed against {nc} (rc={proc.returncode}): {info['stderr'] or info['stdout']}"
+        )
+    return info
+
+
 def try_docker_gpu_run(cfg: SfincsGpuConfig) -> dict[str, Any]:
+    """Run SFINCS on the RTX. ``auto`` prefers the native OpenACC binary, else Docker."""
     if cfg.dry_run and not cfg.strict_gpu:
         return {"ran": False, "reason": "dry_run=True"}
+    backend = os.environ.get("SFINCS_GPU_BACKEND", "auto").strip().lower()
+    native = _native_sfincs_gpu()
+    if backend not in {"auto", "native", "docker"}:
+        backend = "auto"
+    if backend == "native" or (backend == "auto" and native is not None):
+        if native is None:
+            if cfg.strict_gpu:
+                raise RuntimeError(
+                    f"SFINCS_GPU_BACKEND=native but {NATIVE_SFINCS_GPU} is missing"
+                )
+            return {"ran": False, "reason": "native sfincs-gpu not found", "backend": "native"}
+        return _run_native_sfincs(cfg, native)
+
     docker = shutil.which("docker")
     if not docker:
+        if native is not None:
+            return _run_native_sfincs(cfg, native)
         if cfg.strict_gpu:
-            raise RuntimeError("docker not found; --strict-gpu cannot run deltares/sfincs-gpu")
+            raise RuntimeError(
+                "docker not found and /usr/local/bin/sfincs-gpu is missing; "
+                "--strict-gpu cannot run"
+            )
         return {"ran": False, "reason": "docker not found"}
     resolved = resolve_sfincs_image(docker, cfg.gpu_image, strict=cfg.strict_gpu)
     model_dir = Path(cfg.model_dir).resolve()
@@ -314,8 +376,12 @@ def try_docker_gpu_run(cfg: SfincsGpuConfig) -> dict[str, Any]:
         "--rm",
         "--gpus",
         "all",
+        "--entrypoint",
+        "sfincs",
         "-v",
         f"{model_dir}:/data",
+        "-w",
+        "/data",
         resolved["image"],
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -324,6 +390,7 @@ def try_docker_gpu_run(cfg: SfincsGpuConfig) -> dict[str, Any]:
         "returncode": proc.returncode,
         "stderr": (proc.stderr or "")[-800:],
         "stdout": (proc.stdout or "")[-800:],
+        "backend": "docker",
         "image": resolved["image"],
         "requested_image": cfg.gpu_image,
         "sfincs_nc": str(nc),
@@ -429,8 +496,29 @@ def _hmax_from_sfincs_map(model_dir: Path, precip: np.ndarray) -> np.ndarray:
         if key is None:
             raise RuntimeError(f"{map_nc} has no hmax/h/zsmax field: {list(ds.data_vars)}")
         arr = np.asarray(ds[key].values, dtype=np.float32)
+        nmax = int(ds.attrs.get("nmax") or 0)
+        mmax = int(ds.attrs.get("mmax") or 0)
     while arr.ndim > 2:
-        arr = arr[-1]
+        arr = np.asarray(arr[-1])
+    if arr.ndim == 1:
+        qtr = Path(model_dir) / "sfincs.nc"
+        if qtr.exists():
+            with xr.open_dataset(qtr) as qds:
+                nmax = int(qds.attrs.get("nmax") or nmax)
+                mmax = int(qds.attrs.get("mmax") or mmax)
+                if "n" in qds and "m" in qds and nmax > 0 and mmax > 0:
+                    grid = np.full((nmax, mmax), np.nan, dtype=np.float32)
+                    nn = np.asarray(qds["n"].values).astype(int)
+                    mm = np.asarray(qds["m"].values).astype(int)
+                    flat = arr
+                    if flat.size != nn.size:
+                        flat = np.resize(flat, nn.size)
+                    for val, ni, mi in zip(flat, nn, mm):
+                        if 1 <= ni <= nmax and 1 <= mi <= mmax:
+                            grid[ni - 1, mi - 1] = val
+                    arr = np.nan_to_num(grid, nan=0.0)
+        if arr.ndim == 1 and nmax > 0 and mmax > 0 and arr.size == nmax * mmax:
+            arr = arr.reshape(nmax, mmax)
     if arr.ndim != 2:
         raise RuntimeError(f"unexpected hmax shape {arr.shape} in {map_nc}")
     ens = precip.shape[0]
