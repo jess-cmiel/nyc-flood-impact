@@ -1,0 +1,43 @@
+{
+  "gpkg": "/home/jesscmiel/projects/nyc-flood-impact/figures/product_assets/exposure_citywide.gpkg",
+  "depth_tif": "/home/jesscmiel/projects/nyc-flood-impact/data/processed/inundation/depth_citywide_mrms_qpe_ida_storm_total_m.tif",
+  "layers": {
+    "roads": {
+      "n": 2200,
+      "wet": 555,
+      "max_depth_m": 0.1554109752178192,
+      "mean_wet_m": 0.08787182201002096,
+      "band_counts": {
+        "ponding": 239,
+        "deep_ponding": 315,
+        "hazard": 1
+      }
+    },
+    "stations": {
+      "n": 309,
+      "wet": 32,
+      "max_depth_m": 0.0983453318476677,
+      "mean_wet_m": 0.06007402460090816,
+      "band_counts": {
+        "ponding": 30,
+        "deep_ponding": 2,
+        "hazard": 0
+      }
+    },
+    "facilities": {
+      "n": 47,
+      "wet": 4,
+      "max_depth_m": 0.07634828984737396,
+      "mean_wet_m": 0.05868814047425985,
+      "band_counts": {
+        "ponding": 4,
+        "deep_ponding": 0,
+        "hazard": 0
+      }
+    }
+  },
+  "official_nws": false,
+  "decision_grade": false,
+  "enterprise": false,
+  "hens": false
+}

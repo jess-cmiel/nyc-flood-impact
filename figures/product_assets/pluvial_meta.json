@@ -1,0 +1,33 @@
+{
+  "label": "Pluvial screening index",
+  "disclaimer": "Relative screening from terrain low/flatness and built/impervious surface only. Not inundation depth, not a flood warning, not a calibrated hydrology or SWMM model.",
+  "formula": "0.55 * terrain_screening + 0.45 * imperviousness",
+  "png": "pluvial_screening.png",
+  "built_surface_png": "built_surface_proxy.png",
+  "tif": "/home/jesscmiel/projects/nyc-flood-impact/data/processed/pluvial/pluvial_screening_citywide.tif",
+  "extent_id": "citywide",
+  "sources": [
+    "/home/jesscmiel/projects/nyc-flood-impact/data/processed/terrain_screening_citywide.tif",
+    "/home/jesscmiel/projects/nyc-flood-impact/data/raw/landcover/nlcd_2021_impervious_citywide.tif"
+  ],
+  "impervious_kind": "nlcd_or_percent_impervious",
+  "demo_impervious_rejected": false,
+  "warnings": [],
+  "grid": {
+    "height": 180,
+    "width": 240,
+    "approx_cell_deg": 0.002499999999999976
+  },
+  "bounds": [
+    [
+      40.48,
+      -74.28
+    ],
+    [
+      40.93,
+      -73.68
+    ]
+  ],
+  "mean": 0.5890676975250244,
+  "p90": 0.9195972084999084
+}

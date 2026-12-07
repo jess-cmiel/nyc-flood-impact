@@ -1,0 +1,30 @@
+{
+  "layers": {
+    "roads": {
+      "n": 2200,
+      "geom_types": [
+        "LineString"
+      ]
+    },
+    "stations": {
+      "n": 496,
+      "geom_types": [
+        "Point"
+      ]
+    },
+    "facilities": {
+      "n": 1893,
+      "geom_types": [
+        "Point"
+      ]
+    }
+  },
+  "path": "/home/jesscmiel/projects/nyc-flood-impact/figures/product_assets/exposure_citywide.gpkg",
+  "crs": "EPSG:4326",
+  "official": false,
+  "inventory": {
+    "facilities": "ji82-xba5",
+    "stations": "39hk-dx4f",
+    "roads": "osm"
+  }
+}

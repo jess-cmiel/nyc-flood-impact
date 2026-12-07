@@ -1,0 +1,32 @@
+{
+  "status": "exploratory_validation_product",
+  "valid_operational_skill": false,
+  "earth2_storm_total": {
+    "exists": true,
+    "n": 112888,
+    "mean_mm": 36.88090133666992,
+    "max_mm": 44.68461990356445,
+    "p90_mm": 42.2829704284668
+  },
+  "mrms_qpe_storm_total": {
+    "exists": false,
+    "excluded": true,
+    "reason": "product_policy_earth2_only"
+  },
+  "comparison": {},
+  "reports_311": {
+    "n_reports": 599,
+    "n_with_earth2_sample": 594,
+    "median_earth2_mm_at_reports": 35.94919204711914,
+    "fraction_reports_above_earth2_p75": 0.18196994991652754,
+    "median_mrms_mm_at_reports": null,
+    "earth2_domain_p75_mm": 39.98931884765625
+  },
+  "limitations": [
+    "Earth2 native grid is ~0.25\u00b0; bilinear display resampling is not physical downscaling.",
+    "Product policy is Earth2-only; MRMS is excluded from the product UI/validation panel.",
+    "311 flood-related complaints are not surveyed flood extents or depths.",
+    "No verified non-flood locations \u2192 no ROC/AUC/calibration claims.",
+    "This panel never issues flood warnings or emergency guidance."
+  ]
+}
